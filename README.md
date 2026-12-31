@@ -52,7 +52,7 @@ The first build takes a while. When it's done, start `Play\MarathonRecomp.exe`. 
 
 ## Status
 
-Early and unfinished. Sonic's story has been played up to Dusty Desert, and many side missions are untested. Multiplayer doesn't work, which is a known limit of the mods. A launcher with selectable gameplay options and high resolution textures is planned.
+Early and unfinished. Sonic's story has been played up to Flame Core. An automatic test starts the missions and looks for crashes, but most of them haven't been played through yet. Multiplayer doesn't work, which is a known limit of the mods. A launcher with selectable gameplay options and high resolution textures is planned.
 
 **Found a problem?** [Open an issue](https://github.com/jacqu3xf/legend-of-soleanna-recompiled/issues), say where you were and what happened, and attach the newest file from `Play\logs`. Please don't report problems with this fork to the Marathon Recompiled or mod teams, and don't attach game or mod files.
 
