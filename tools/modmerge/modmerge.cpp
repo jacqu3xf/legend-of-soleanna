@@ -270,6 +270,40 @@ int main(int argc, char* argv[])
         return wrong != 0;
     }
 
+    if (argc == 5 && std::string(argv[1]) == "--add-file")
+    {
+        // modmerge --add-file <archive> <path in archive> <file>: adds or replaces one file.
+        try
+        {
+            Archive archive(ReadFile(argv[2]));
+            Node* node = &archive.root;
+            const fs::path path(argv[3]);
+
+            for (const auto& part : path)
+            {
+                const bool isDirectory = part != path.filename();
+                Node* next = node->Find(part.string(), isDirectory);
+                if (!next)
+                {
+                    node->children.push_back(std::make_unique<Node>());
+                    next = node->children.back().get();
+                    next->name = part.string();
+                    next->isDirectory = isDirectory;
+                }
+                node = next;
+            }
+
+            Pack(*node, ReadFile(argv[4]));
+            WriteFile(argv[2], archive.Save());
+            return 0;
+        }
+        catch (const std::exception& error)
+        {
+            fprintf(stderr, "modmerge: %s\n", error.what());
+            return 1;
+        }
+    }
+
     if (argc < 4)
     {
         fprintf(stderr, "Usage: modmerge <game folder> <output folder> <mod folder>...\n");

@@ -57,15 +57,16 @@ void StageSelectMode_SetMultiplayerGameMode(PPCRegister& r3)
 {
     const auto pStageSelectMode = reinterpret_cast<Sonicteam::StageSelectMode*>(g_memory.Translate(r3.u32));
 
-#ifdef SOLEANNA_CORE
     // The mods expect a mission, as in normal play, but the stage list starts stages without one.
     // Automated tests name the stage and mission here, such as "wvo/sonic/a:scripts/mission/0001/mission.lua".
     if (const char* pMission = std::getenv("SOLEANNA_TEST_MISSION"); pMission && *pMission)
     {
         LOGFN("Starting {} instead of {}", pMission, pStageSelectMode->m_pSelectedStageMap->m_Name.c_str());
         pStageSelectMode->m_pSelectedStageMap->m_Name = pMission;
+
+        // These are single player tests, so the multiplayer check below isn't needed.
+        return;
     }
-#endif
 
     const auto selectedStageParams = std::string_view(pStageSelectMode->m_pSelectedStageMap->m_Name.c_str());
     const auto delimiterPos = selectedStageParams.find(':');
@@ -178,6 +179,18 @@ PPC_FUNC(sub_82195500)
 {
     const auto pPlayer = reinterpret_cast<Sonicteam::Player::Object*>(base + ctx.r3.u32);
     const auto pInputManager = pPlayer->GetInputManager();
+
+    // Automated tests can log the player's movement.
+    if (static const bool s_logMovement = std::getenv("SOLEANNA_TEST_INPUT") && *std::getenv("SOLEANNA_TEST_INPUT"); s_logMovement && pPlayer->m_IsPlayer)
+    {
+        static uint32_t s_frame{};
+
+        if (const auto pPosture = pPlayer->m_spPostureControl.get(); pPosture && s_frame++ % 6 == 0)
+        {
+            LOGFN("[Player] frame {} position {:.0f} {:.0f} {:.0f} speed {:.0f} {:.0f}", s_frame - 1, pPosture->m_Position.X.get(), pPosture->m_Position.Y.get(),
+                pPosture->m_Position.Z.get(), pPosture->m_ForwardSpeed.get(), pPosture->m_VerticalSpeed.get());
+        }
+    }
 
     if (pPlayer->m_IsPlayer && pInputManager)
     {
