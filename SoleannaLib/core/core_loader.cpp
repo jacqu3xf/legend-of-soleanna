@@ -48,6 +48,11 @@ namespace
         return Jump{ (lis << 16) | (ori & 0xFFFF), (bctr & 1) != 0 };
     }
 
+    void KeepOriginal(uint8_t* base, const std::vector<uint8_t>& gameBefore, uint32_t address, uint32_t size)
+    {
+        memcpy(base + address, gameBefore.data() + (address - PPC_IMAGE_BASE), size);
+    }
+
     void ConnectHooks(uint8_t* base, const std::vector<uint8_t>& gameBefore, const Image& core)
     {
         const uint32_t imageBase = uint32_t(PPC_IMAGE_BASE);
@@ -155,6 +160,13 @@ PPC_FUNC(__imp__XexLoadImage)
     ctx = saved;
 
     LOGF_WARNING("Core.xex started, result {}", result);
+
+    // Keep the game's main loop and drawing step. Core.xex's versions only add its developer
+    // menu, and they bypass Marathon's window handling and frame timing.
+    KeepOriginal(base, gameBefore, 0x825B1870, 16);
+    KeepOriginal(base, gameBefore, 0x8204D970, 4);
+    KeepOriginal(base, gameBefore, 0x825B1C90, 16);
+
     ConnectHooks(base, gameBefore, image);
 
     ctx.r3.u64 = STATUS_SUCCESS;

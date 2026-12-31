@@ -1,4 +1,5 @@
 #include "hid.h"
+#include "test_input.h"
 #include <ui/game_window.h>
 #include <user/config.h>
 
@@ -10,6 +11,18 @@ namespace HID
 
         if (!out_pState)
             return false;
+
+        if (in_userIndex == 0)
+        {
+            XAMINPUT_STATE state{ .dwPacketNumber = packetNumber + 1 };
+
+            if (ApplyTestInput(state))
+            {
+                packetNumber++;
+                *out_pState = state;
+                return true;
+            }
+        }
 
         if (const auto pUser = GetManager()->GetUser(in_userIndex))
         {

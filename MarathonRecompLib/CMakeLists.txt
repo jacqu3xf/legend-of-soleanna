@@ -97,18 +97,21 @@ set(XENOS_RECOMP_OUT_FILE "${XENOS_RECOMP_OUT_DIR}/shader_cache.cpp")
 file(MAKE_DIRECTORY "${XENOS_RECOMP_IN_DIR}")
 file(MAKE_DIRECTORY "${XENOS_RECOMP_OUT_DIR}")
 
+# Mods can add or change shaders, which have to be converted too.
+set(SOLEANNA_SHADER_ARC "${CMAKE_CURRENT_SOURCE_DIR}/private/shader.arc" CACHE FILEPATH "Shader archive to convert")
+
 add_custom_command(
     OUTPUT
         "${XENOS_RECOMP_IN_DIR}"
     COMMAND
-        $<TARGET_FILE:u8extract> "${CMAKE_CURRENT_SOURCE_DIR}/private/shader.arc" "${XENOS_RECOMP_IN_DIR}"
+        $<TARGET_FILE:u8extract> "${SOLEANNA_SHADER_ARC}" "${XENOS_RECOMP_IN_DIR}"
     COMMAND
         $<TARGET_FILE:u8extract> "${CMAKE_CURRENT_SOURCE_DIR}/private/shader_lt.arc" "${XENOS_RECOMP_IN_DIR}"
     COMMAND
         $<TARGET_FILE:xexshaderextract> "${XENON_RECOMP_IN_XEX}" "${XENOS_RECOMP_XEX_IN_DIR}"
     DEPENDS
         u8extract
-        "${CMAKE_CURRENT_SOURCE_DIR}/private/shader.arc"
+        "${SOLEANNA_SHADER_ARC}"
         "${CMAKE_CURRENT_SOURCE_DIR}/private/shader_lt.arc"
         xexshaderextract
         "${XENON_RECOMP_IN_XEX}"
@@ -126,6 +129,7 @@ add_custom_command(
         $<TARGET_FILE:XenosRecomp> "${XENOS_RECOMP_IN_DIR}" "${XENOS_RECOMP_OUT_FILE}" "${XENOS_RECOMP_INCLUDE}"
     DEPENDS
         XenosRecomp
+        "${SOLEANNA_SHADER_ARC}"
         "${XENOS_RECOMP_IN_DIR}"
         ${XENOS_RECOMP_INCLUDE}
     USES_TERMINAL

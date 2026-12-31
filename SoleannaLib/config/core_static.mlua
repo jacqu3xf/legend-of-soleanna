@@ -10,5 +10,4 @@ WriteVirtualBytes(0x82195AAC|"3D 60 88 2C")
 WriteVirtualBytes(0x82195AB4|"39 6B 06 80")
 WriteVirtualBytes(0x8219C994|"38 60 00 7C")
 WriteVirtualBytes(0x8221E7DC|"60 00 00 00")
-WriteVirtualBytes(0x825B1C90|"60 00 00 00")
-WriteVirtualBytes(0x825B1C9C|"60 00 00 00")
+-- Left out: 0x825B1C90 and 0x825B1C9C, which belong to Core.xex's own drawing step.

@@ -57,6 +57,16 @@ void StageSelectMode_SetMultiplayerGameMode(PPCRegister& r3)
 {
     const auto pStageSelectMode = reinterpret_cast<Sonicteam::StageSelectMode*>(g_memory.Translate(r3.u32));
 
+#ifdef SOLEANNA_CORE
+    // The mods expect a mission, as in normal play, but the stage list starts stages without one.
+    // Automated tests name the stage and mission here, such as "wvo/sonic/a:scripts/mission/0001/mission.lua".
+    if (const char* pMission = std::getenv("SOLEANNA_TEST_MISSION"); pMission && *pMission)
+    {
+        LOGFN("Starting {} instead of {}", pMission, pStageSelectMode->m_pSelectedStageMap->m_Name.c_str());
+        pStageSelectMode->m_pSelectedStageMap->m_Name = pMission;
+    }
+#endif
+
     const auto selectedStageParams = std::string_view(pStageSelectMode->m_pSelectedStageMap->m_Name.c_str());
     const auto delimiterPos = selectedStageParams.find(':');
 
@@ -149,7 +159,17 @@ PPC_FUNC(sub_82161AB8)
 
     GuestToHostFunction<int>(sub_825E9E28, ctx.r3.u32, ctx.r4.u32);
 
+#ifdef SOLEANNA_CORE
+    // Legacy of Solaris uses the space of the developer menu's confirm code for its own
+    // data, so nothing can be chosen there. Go to its first entry, StageSelect, instead.
+    struct MenuEntry { xpointer<const char> pName; xpointer<Sonicteam::DocState> pState; };
+    const auto pEntries = reinterpret_cast<const MenuEntry*>(base + 0x82B10A40);
+
+    LOGFN("Opening {}", pEntries[0].pName.get());
+    ctx.r3.u32 = g_memory.MapVirtual(pDoc->SetDocState(pEntries[0].pState.get()));
+#else
     ctx.r3.u32 = g_memory.MapVirtual(pDoc->SetDocState(StateDevTitle::GetInstance()));
+#endif
 }
 
 // Sonicteam::Player::Object::Update

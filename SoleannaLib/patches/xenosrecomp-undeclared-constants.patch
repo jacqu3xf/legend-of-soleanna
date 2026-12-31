@@ -1,0 +1,120 @@
+diff --git a/XenosRecomp/shader_recompiler.cpp b/XenosRecomp/shader_recompiler.cpp
+index ce6aca5..d8a2fbf 100644
+--- a/XenosRecomp/shader_recompiler.cpp
++++ b/XenosRecomp/shader_recompiler.cpp
+@@ -283,6 +283,7 @@ void ShaderRecompiler::recompile(const TextureFetchInstruction& instr, bool bicu
+     {
+         constName = fmt::format("s{}", instr.constIndex);
+         constNamePtr = constName.c_str();
++        undeclaredSamplers.insert(instr.constIndex);
+     }
+ 
+ #ifdef SPEC_CONSTANT_ALPHA_TO_COVERAGE
+@@ -523,6 +524,10 @@ void ShaderRecompiler::recompile(const AluInstruction& instr)
+                 else
+                 {
+                     assert(!instr.const0Relative && !instr.const1Relative);
++                    // Not in the constant table: read the register directly, unless the shader defines it.
++                    if (!definedConstants.count(reg))
++                        undeclaredConstants.insert(reg);
++
+                     regFormatted = fmt::format("c{}", reg);
+                 }
+             }
+@@ -1292,6 +1297,7 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
+ 
+     out += include;
+     out += '\n';
++    const size_t macroPosition = out.size();
+ 
+     isPixelShader = (shaderContainer->flags & 0x1) == 0;
+ 
+@@ -1459,6 +1465,7 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
+         }
+     }
+ 
++    const size_t constantBufferPosition = out.size();
+     out += "};\n\n";
+ 
+     out += "cbuffer SharedConstants : register(b2, space4)\n";
+@@ -1484,6 +1491,7 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
+         }
+     }
+ 
++    const size_t sharedConstantsPosition = out.size();
+     out += "\tDEFINE_SHARED_CONSTANTS();\n";
+     out += "};\n\n";
+ 
+@@ -1791,6 +1799,7 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
+             auto value = reinterpret_cast<const be<uint32_t>*>(shaderData + shaderContainer->virtualSize + definition->physicalOffset);
+             for (uint16_t i = 0; i < (definition->count + 3) / 4; i++)
+             {
++                definedConstants.insert(definition->registerIndex + i - (isPixelShader ? 256 : 0));
+                 println("#ifdef __air__");
+                 println("\tfloat4 c{} = as_type<float4>(uint4(0x{:X}, 0x{:X}, 0x{:X}, 0x{:X}));",
+                     definition->registerIndex + i - (isPixelShader ? 256 : 0), value[0].get(), value[1].get(), value[2].get(), value[3].get());
+@@ -2324,4 +2333,42 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
+ #endif
+ 
+     out += "}";
++
++    if (!undeclaredConstants.empty() || !undeclaredSamplers.empty())
++    {
++        const char* shaderName = isPixelShader ? "Pixel" : "Vertex";
++        StringBuffer macros, members, sharedMembers;
++
++        macros.out += "\n#ifdef __spirv__\n";
++        for (const uint32_t reg : undeclaredConstants)
++        {
++            macros.println("#define c{0} vk::RawBufferLoad<float4>(g_PushConstants.{1}ShaderConstants + {2}, 0x10)", reg, shaderName, reg * 16);
++            members.println("\tfloat4 c{0} : packoffset(c{0});", reg);
++        }
++        for (const uint32_t reg : undeclaredSamplers)
++        {
++            for (size_t j = 0; j < std::size(TEXTURE_DIMENSIONS); j++)
++            {
++                macros.println("#define s{}_Texture{}DescriptorIndex vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + {})", reg, TEXTURE_DIMENSIONS[j], j * 64 + reg * 4);
++                sharedMembers.println("\tuint s{}_Texture{}DescriptorIndex : packoffset(c{}.{});", reg, TEXTURE_DIMENSIONS[j], j * 4 + reg / 4, SWIZZLES[reg % 4]);
++            }
++            macros.println("#define s{}_SamplerDescriptorIndex vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + {})", reg, std::size(TEXTURE_DIMENSIONS) * 64 + reg * 4);
++            sharedMembers.println("\tuint s{}_SamplerDescriptorIndex : packoffset(c{}.{});", reg, 4 * std::size(TEXTURE_DIMENSIONS) + reg / 4, SWIZZLES[reg % 4]);
++        }
++        macros.out += "#elif defined(__air__)\n";
++        for (const uint32_t reg : undeclaredConstants)
++            macros.println("#define c{0} (*(reinterpret_cast<device float4*>(g_PushConstants.{1}ShaderConstants + {2})))", reg, shaderName, reg * 16);
++        for (const uint32_t reg : undeclaredSamplers)
++        {
++            for (size_t j = 0; j < std::size(TEXTURE_DIMENSIONS); j++)
++                macros.println("#define s{}_Texture{}DescriptorIndex (*(reinterpret_cast<device uint*>(g_PushConstants.SharedConstants + {})))", reg, TEXTURE_DIMENSIONS[j], j * 64 + reg * 4);
++            macros.println("#define s{}_SamplerDescriptorIndex (*(reinterpret_cast<device uint*>(g_PushConstants.SharedConstants + {})))", reg, std::size(TEXTURE_DIMENSIONS) * 64 + reg * 4);
++        }
++        macros.out += "#endif\n\n";
++
++        // Last position first, so that the earlier ones stay valid.
++        out.insert(sharedConstantsPosition, sharedMembers.out);
++        out.insert(constantBufferPosition, members.out);
++        out.insert(macroPosition, macros.out);
++    }
+ }
+diff --git a/XenosRecomp/shader_recompiler.h b/XenosRecomp/shader_recompiler.h
+index fc01315..24a1e9b 100644
+--- a/XenosRecomp/shader_recompiler.h
++++ b/XenosRecomp/shader_recompiler.h
+@@ -1,5 +1,7 @@
+ #pragma once
+ 
++#include <set>
++
+ #include "shader.h"
+ #include "shader_code.h"
+ #include "shader_common.h"
+@@ -30,6 +32,9 @@ struct ShaderRecompiler : StringBuffer
+     std::unordered_map<uint32_t, VertexElement> vertexElements;
+     std::unordered_map<uint32_t, std::string> interpolators;
+     std::unordered_map<uint32_t, const ConstantInfo*> float4Constants;
++    std::set<uint32_t> definedConstants;
++    std::set<uint32_t> undeclaredConstants;
++    std::set<uint32_t> undeclaredSamplers;
+     std::unordered_map<uint32_t, const char*> boolConstants;
+     std::unordered_map<uint32_t, const char*> samplers;
+     std::unordered_map<uint32_t, uint32_t> ifEndLabels;

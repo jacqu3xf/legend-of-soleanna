@@ -51,6 +51,22 @@ if (NOT WIN32)
 endif()
 
 add_subdirectory(${MARATHON_RECOMP_THIRDPARTY_ROOT})
+# Our changes to submodules are kept as patches, because the submodules belong to upstream.
+set(XENOS_RECOMP_PATCH "${CMAKE_SOURCE_DIR}/SoleannaLib/patches/xenosrecomp-undeclared-constants.patch")
+execute_process(
+    COMMAND git apply --reverse --check --ignore-whitespace "${XENOS_RECOMP_PATCH}"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/tools/XenosRecomp"
+    RESULT_VARIABLE XENOS_RECOMP_UNPATCHED
+    ERROR_QUIET
+)
+if (XENOS_RECOMP_UNPATCHED)
+    execute_process(
+        COMMAND git apply --ignore-whitespace "${XENOS_RECOMP_PATCH}"
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/tools/XenosRecomp"
+        COMMAND_ERROR_IS_FATAL ANY
+    )
+endif()
+
 add_subdirectory(${MARATHON_RECOMP_TOOLS_ROOT})
 
 # Include sub-projects.
