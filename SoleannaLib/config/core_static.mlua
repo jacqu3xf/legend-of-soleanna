@@ -17,3 +17,6 @@ WriteVirtualBytes(0x8221E7DC|"60 00 00 00")
 -- Its contents are then left-over memory, and the game often crashed on leaving the menu.
 -- Skip creating it: the menu treats it as missing.
 WriteVirtualBytes(0x82506D20|"38 60 00 00")
+-- The menu only sends its opening messages (which bring in the background) if all of its objects
+-- exist. This one, the online ranking screen, isn't needed for them, so leave it out of that check.
+WriteVirtualBytes(0x825070B4|"60 00 00 00")

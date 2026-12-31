@@ -405,3 +405,6 @@ FodyWeavers.xsd
 UnleashedRecompLib/build
 UnleashedRecompLib/ppc*
 .vscode
+
+# Made by setup.ps1
+/Play/
