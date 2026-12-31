@@ -1173,6 +1173,11 @@ CONFIG_DEFINE_LOCALE(RestoreSonicActionGauge)
     { ELanguage::English, { "Restore Sonic's Action Gauge", "Restores action gauge draining and replenishment for Sonic." } }
 };
 
+CONFIG_DEFINE_LOCALE(SkipToMainMenu)
+{
+    { ELanguage::English, { "Skip to Main Menu", "Skips the logos and the title screen when the game starts, and continues with your save data." } }
+};
+
 CONFIG_DEFINE_LOCALE(SlidingAttackRetainsSpeed)
 {
     { ELanguage::English, { "Sliding Attack Retains Speed", "Retains the last speed Sonic was moving at before performing the Sliding Attack." } }

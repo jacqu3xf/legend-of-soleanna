@@ -32,6 +32,7 @@ g_yesNoMessage{};
 
 static bool g_ignoreDelayPreference{};
 static bool g_saveDataExists{};
+static bool g_isSkippingTitle{};
 
 enum class DevTitleState
 {
@@ -133,6 +134,9 @@ static void ProcessUpdateMessage(Sonicteam::TitleTask* in_pTitleTask, double in_
 
 static bool ShouldPlayInOutTransition()
 {
+    if (g_isSkippingTitle)
+        return false;
+
     return !Config::DisableTitleInputDelay || g_ignoreDelayPreference;
 }
 
@@ -185,6 +189,26 @@ PPC_FUNC(sub_825126A0)
 
     const auto isUpdateAvailable = UpdateChecker::check() == UpdateChecker::Result::UpdateAvailable;
 
+    // Press through the title right away, but only when the game starts and not on returning to the title.
+    // Every step has to run, as pressing START also chooses whose save data gets loaded.
+    static bool isFirstTitle = true;
+
+    if (isFirstTitle)
+    {
+        isFirstTitle = false;
+        g_isSkippingTitle = Config::SkipToMainMenu && std::filesystem::exists(GetSaveFilePath(false));
+    }
+
+    if (g_isSkippingTitle)
+    {
+        constexpr uint32_t CONFIRM = 0x10;
+
+        if (pTitleTask->m_State == Sonicteam::TitleTask::TitleState_Wait || pTitleTask->m_State == Sonicteam::TitleTask::TitleState_OptionsWait)
+            pTitleTask->m_Field60 = pTitleTask->m_Field60 | CONFIRM;
+        else if (uint32_t(pTitleTask->m_State.get()) == 9) // Entering the menu
+            g_isSkippingTitle = false;
+    }
+
     switch (pTitleTask->m_State)
     {
         case Sonicteam::TitleTask::TitleState_Open:
@@ -192,7 +216,7 @@ PPC_FUNC(sub_825126A0)
             g_ignoreDelayPreference = false;
 
             // Skip open animation.
-            if (Config::DisableTitleInputDelay)
+            if (Config::DisableTitleInputDelay || g_isSkippingTitle)
                 GuestToHostFunction<int>(sub_82511CA0, pTitleTask, int(Sonicteam::TitleTask::TitleState_Wait));
         }
 

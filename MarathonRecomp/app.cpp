@@ -158,7 +158,11 @@ PPC_FUNC(sub_8262A568)
 
     g_pApp = pApp;
 
-    pApp->m_IsReturningToTitle = pApp->ms_BootDirectlyToTitle || Config::BootDirectlyToTitle;
+    pApp->m_IsReturningToTitle = pApp->ms_BootDirectlyToTitle || Config::BootDirectlyToTitle || Config::SkipToMainMenu;
+
+    // For taking pictures.
+    if (std::getenv("SOLEANNA_TEST_HIDE_UI"))
+        AppMarathonRecomp::ms_RenderUI = false;
 
     ImFontAtlasSnapshot::Init();
     InitPatches();

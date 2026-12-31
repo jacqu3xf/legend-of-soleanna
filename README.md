@@ -50,6 +50,15 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Game "D:\Sonic06\game" -Mo
 
 The first build takes a while. When it's done, start `Play\Legend of Soleanna.exe`, the launcher. Keep your `game` folder where it is, because the finished game uses it.
 
+## How it works
+
+- **You bring the game.** You need a normal ISO of the Xbox 360 version, made from your own disc. There is no special ISO with Legacy of Solaris on it, and you don't need one.
+- **The mods are added on your PC.** Setup takes the files from your game, adds Khronos, Complete Physics Overhaul, Physics Companion and Legacy of Solaris on top, and puts the result in a new folder. Your own files are only read.
+- **The program is built on your PC.** Marathon Recompiled translates the game's Xbox 360 code into a Windows program. Some of these mods change that code, so the program has to be made again with the mods in it. That is why setup needs Microsoft's build tools and takes a while.
+- **Nothing from SEGA or the mods is in this repository**, except for a few screenshots.
+
+The launcher then starts either *Legend of Soleanna* (Sonic '06 with Legacy of Solaris) or *Marathon Recompiled* (Sonic '06 as it was released, always the newest official version). Each has its own saves and settings.
+
 ## Status
 
 Early and unfinished. Sonic's story has been played up to Flame Core. An automatic test starts the missions and looks for crashes, but most of them haven't been played through yet. Multiplayer doesn't work, which is a known limit of the mods. High resolution textures are planned.

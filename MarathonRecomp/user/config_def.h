@@ -159,6 +159,7 @@ CONFIG_DEFINE_LOCALISED("Codes", bool, RestoreRingExplosionPhysics, false, false
 CONFIG_DEFINE_LOCALISED("Codes", bool, RestoreRotationInterpolation, false, false);
 CONFIG_DEFINE_LOCALISED("Codes", bool, RestoreSilverBossThrow, false, false);
 CONFIG_DEFINE_LOCALISED("Codes", bool, RestoreSonicActionGauge, false, false);
+CONFIG_DEFINE_LOCALISED("Codes", bool, SkipToMainMenu, false, false);
 CONFIG_DEFINE_LOCALISED("Codes", bool, SlidingAttackRetainsSpeed, false, false);
 CONFIG_DEFINE_LOCALISED("Codes", bool, TailsGauge, false, false);
 CONFIG_DEFINE_LOCALISED("Codes", bool, ToggleUIOnF8, false, false);

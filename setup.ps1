@@ -49,6 +49,10 @@ Run 'Preparing the build' { cmake --preset x64-Clang-RelWithDebInfo -B $build (&
 Step 'Merging the mods'
 Run 'Building the merge tool' { cmake --build $build --target modmerge u8extract --parallel $Jobs }
 Run 'Merging the mods' { & "$build\tools\modmerge\modmerge.exe" $Game $files @($order | ForEach-Object { $found[$_] }) }
+# Legacy of Solaris made Silver ignore a player who stands still. Use his original behaviour.
+$silver = "$build\silver"; New-Item -ItemType Directory -Force $silver | Out-Null
+Run 'Reading Silver''s original behaviour' { & "$build\tools\u8extract\u8extract.exe" "$Game\xenon\archives\player.arc" $silver }
+Run 'Restoring Silver''s original behaviour' { & "$build\tools\modmerge\modmerge.exe" --add-file "$files\xenon\archives\player.arc" 'xenon/player/boss_silver.lub' (Get-ChildItem -LiteralPath $silver -Recurse -Filter boss_silver.lub | Select-Object -First 1).FullName }
 foreach ($folder in 'common', 'media') { if (Test-Path -LiteralPath "$($core.DirectoryName)\$folder") { Copy-Item -LiteralPath "$($core.DirectoryName)\$folder" $files -Recurse -Force } }
 $movie = 'xenon\sound\title_loop_GBn.wmv'
 Run 'Converting the title movie' { powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\convert_movie.ps1" -In "$los\$movie" -Out "$files\$movie" }
@@ -61,9 +65,8 @@ Copy-Item "$build\MarathonRecomp\MarathonRecomp.exe", "$build\MarathonRecomp\Mar
 Copy-Item "$build\MarathonRecomp\D3D12" $Out -Recurse -Force
 Copy-Item "$build\MarathonRecompLib\patched\default.xex", "$build\SoleannaLib\patched\Core.xex" "$Out\patched" -Force
 if (-not (Test-Path "$Out\portable.txt")) { New-Item -ItemType File "$Out\portable.txt" | Out-Null }
-New-Item -ItemType Directory -Force "$Out\tools" | Out-Null
-Copy-Item "$build\tools\modmerge\modmerge.exe", "$build\tools\u8extract\u8extract.exe" "$Out\tools" -Force
-& "$root\launcher\build.ps1" -Out "$Out\Legend of Soleanna.exe"
+# The launcher starts this script itself when it sets things up, and is already there then.
+if (-not $env:SOLEANNA_LAUNCHER) { & "$root\launcher\build.ps1" -Out "$Out\Legend of Soleanna.exe" }
 foreach ($link in @{ Path = "$Out\game"; Target = $Game }, @{ Path = "$Out\dlc"; Target = "$(Split-Path $Game)\dlc" }) {
     if (-not (Test-Path -LiteralPath $link.Path) -and (Test-Path -LiteralPath $link.Target)) { New-Item -ItemType Junction -Path $link.Path -Target $link.Target | Out-Null }
 }

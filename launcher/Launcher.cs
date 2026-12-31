@@ -6,7 +6,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -15,6 +14,8 @@ using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
 
 // The game's config.toml. Only the values that are changed here are touched.
 class GameConfig
@@ -47,85 +48,17 @@ class GameConfig
     }
 }
 
-// Legacy of Solaris made Silver's boss grab miss a player who stands still. This puts the original file back.
-class SilverGrab
-{
-    readonly string arc, state, backup, game, tools;
-
-    public SilverGrab(string folder, string launcherFolder)
-    {
-        arc = Path.Combine(folder, @"patched\files\xenon\archives\player.arc");
-        game = Path.Combine(folder, @"game\xenon\archives\player.arc");
-        state = Path.Combine(folder, @"launcher\silver_grab.txt");
-        backup = Path.Combine(folder, @"launcher\player_before_silver_grab.arc");
-        tools = Path.Combine(launcherFolder, "tools");
-    }
-
-    public bool Available { get { return File.Exists(arc) && File.Exists(game) && File.Exists(Path.Combine(tools, "modmerge.exe")) && File.Exists(Path.Combine(tools, "u8extract.exe")); } }
-
-    // A new setup replaces the archive, so only trust the note if it still matches.
-    public bool Enabled { get { return File.Exists(state) && File.Exists(backup) && File.ReadAllText(state).Trim() == Hash(arc); } }
-
-    static string Hash(string file)
-    {
-        using (var sha = SHA256.Create()) using (var stream = File.OpenRead(file)) return BitConverter.ToString(sha.ComputeHash(stream));
-    }
-
-    static void Run(string exe, params string[] arguments)
-    {
-        var info = new ProcessStartInfo(exe, string.Join(" ", arguments.Select(a => "\"" + a + "\""))) { UseShellExecute = false, CreateNoWindow = true };
-        using (var process = Process.Start(info))
-        {
-            process.WaitForExit();
-            if (process.ExitCode != 0) throw new Exception(Path.GetFileName(exe) + " failed.");
-        }
-    }
-
-    public void Set(bool enable)
-    {
-        if (enable == Enabled) return;
-        Directory.CreateDirectory(Path.GetDirectoryName(state));
-
-        if (!enable)
-        {
-            Install(backup);
-            File.Delete(state);
-            return;
-        }
-
-        var temp = Path.Combine(Path.GetTempPath(), "soleanna_" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(temp);
-        try
-        {
-            Run(Path.Combine(tools, "u8extract.exe"), game, Path.Combine(temp, "original"));
-            var original = Directory.GetFiles(Path.Combine(temp, "original"), "boss_silver.lub", SearchOption.AllDirectories).Single();
-            var changed = Path.Combine(temp, "player.arc");
-            File.Copy(arc, changed);
-            Run(Path.Combine(tools, "modmerge.exe"), "--add-file", changed, "xenon/player/boss_silver.lub", original);
-            File.Copy(arc, backup, true);
-            File.WriteAllText(state, Hash(changed));
-            Install(changed);
-        }
-        finally { Directory.Delete(temp, true); }
-    }
-
-    void Install(string file)
-    {
-        File.Copy(file, arc + ".new", true);
-        File.Replace(arc + ".new", arc, null);
-    }
-}
-
 class Launcher
 {
-    const string Exe = "MarathonRecomp.exe";
+    class Version { public bool Modded; public string Name, Text, Picture, Folder; }
 
-    class Version { public string Name, Text, Folder; }
-
+    // Where this file is. Setup puts everything it makes next to it.
     readonly string home = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-    readonly List<Version> versions = new List<Version>();
-    Window window; StackPanel versionList, page; WrapPanel tabs; TextBlock versionText, status; Button play;
-    Version current; GameConfig config; string tab = "Display"; bool busy;
+    Setup setup; Version soleanna, marathon, current; GameConfig config;
+    Window window; StackPanel items, page; Border panel; Image picture, logo; TextBlock header, info; Button go; FontFamily menuFont;
+    readonly Dictionary<string, BitmapImage> pictures = new Dictionary<string, BitmapImage>();
+    readonly DispatcherTimer downloads = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+    string screen = "main", problem = ""; Action goAction = delegate { }; bool busy, scanning; double amount = -1; string doing = "";
 
     [STAThread]
     static int Main(string[] arguments)
@@ -134,153 +67,311 @@ class Launcher
         catch (Exception error) { MessageBox.Show(error.Message, "Legend of Soleanna Recompiled", MessageBoxButton.OK, MessageBoxImage.Error); return 1; }
     }
 
+    static Stream Resource(string name) { return typeof(Launcher).Assembly.GetManifestResourceStream(name); }
+
     int Start(string[] arguments)
     {
-        using (var stream = typeof(Launcher).Assembly.GetManifestResourceStream("Window.xaml")) window = (Window)XamlReader.Load(stream);
-        versionList = (StackPanel)window.FindName("Versions"); page = (StackPanel)window.FindName("Page"); tabs = (WrapPanel)window.FindName("Tabs");
-        versionText = (TextBlock)window.FindName("VersionText"); status = (TextBlock)window.FindName("Status"); play = (Button)window.FindName("PlayButton");
+        setup = new Setup(home);
+        using (var stream = Resource("Window.xaml")) window = (Window)XamlReader.Load(stream);
+        items = (StackPanel)window.FindName("Items"); page = (StackPanel)window.FindName("Page"); panel = (Border)window.FindName("Panel"); picture = (Image)window.FindName("Picture"); logo = (Image)window.FindName("Logo");
+        header = (TextBlock)window.FindName("Header"); info = (TextBlock)window.FindName("Info"); go = (Button)window.FindName("Go");
+        logo.Source = Load("logo.png"); menuFont = LoadFont(); header.FontFamily = go.FontFamily = menuFont;
 
-        FindVersions();
-        if (versions.Count == 0) throw new Exception("The game was not found. Keep the launcher in the same folder as " + Exe + ".");
+        // An older setup put the launcher into the game's own folder.
+        var inside = File.Exists(Path.Combine(home, Setup.Exe)) && Directory.Exists(Path.Combine(home, "patched"));
+        soleanna = new Version { Modded = true, Name = "LEGEND OF SOLEANNA", Picture = "kdv.jpg", Folder = inside ? home : setup.Soleanna, Text = "Sonic '06 with Legacy of Solaris: new areas, new moves and many fixes." };
+        marathon = new Version { Name = "MARATHON RECOMPILED", Picture = "wvo.jpg", Folder = setup.Marathon, Text = "Sonic '06 as it was released, using Marathon Recompiled. Updates itself. It has its own saves." };
+        Select(soleanna);
 
-        foreach (var version in versions)
+        go.Click += delegate { goAction(); };
+        window.Activated += delegate { if (!busy) Refresh(); };
+        window.Closing += (s, e) =>
         {
-            var it = version;
-            var button = new RadioButton { Content = it.Name, GroupName = "Version", Style = (Style)window.FindResource("Pick"), Margin = new Thickness(0, 0, 0, 8) };
-            button.Checked += delegate { Select(it); };
-            versionList.Children.Add(button);
-        }
-
-        foreach (var name in new[] { "Display", "Sound", "Game", "Extras" })
+            if (!busy) return;
+            if (MessageBox.Show(window, "Setup is still working. Stop it? You can continue later.", window.Title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) setup.Stop(); else e.Cancel = true;
+        };
+        downloads.Tick += async delegate
         {
-            var it = name;
-            var button = new RadioButton { Content = it, GroupName = "Tab", Style = (Style)window.FindResource("Pick") };
-            button.Checked += delegate { tab = it; ShowPage(); };
-            tabs.Children.Add(button);
-        }
+            if (scanning || busy || screen != "setup mods") return;
+            scanning = true; var added = 0;
+            try { added = await Task.Run(() => setup.AddDownloads()); } catch (Exception) { }
+            scanning = false; if (added > 0 && screen == "setup mods") Show("setup mods");
+        };
 
-        ((RadioButton)versionList.Children[0]).IsChecked = true;
-        ((RadioButton)tabs.Children[0]).IsChecked = true;
-        play.Click += delegate { Play(); };
-        window.Activated += delegate { Refresh(); };
+        // For testing: --picture <file> <screen> saves how a screen looks without showing the window.
+        if (arguments.Length >= 3 && arguments[0] == "--picture") { if (arguments.Length > 3) { busy = true; doing = "Building the game (this takes a while the first time)"; amount = 0.42; } Show(arguments[2]); Save(arguments[1]); return 0; }
 
-        // For testing: --picture <file> <tab> saves how the window looks without showing it.
-        if (arguments.Length == 3 && arguments[0] == "--picture") { Picture(arguments[1], arguments[2]); return 0; }
-
+        // The first start goes straight to the setup.
+        Show(Installed(soleanna) || Installed(marathon) ? "main" : NextStep());
+        downloads.Start();
         new Application().Run(window);
         return 0;
     }
 
-    void FindVersions()
+    BitmapImage Load(string name)
     {
-        if (File.Exists(Path.Combine(home, Exe)))
+        if (!pictures.ContainsKey(name)) using (var stream = Resource(name)) { var image = new BitmapImage(); image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad; image.StreamSource = stream; image.EndInit(); image.Freeze(); pictures[name] = image; }
+        return pictures[name];
+    }
+
+    // Windows can only use a font from a file.
+    static FontFamily LoadFont()
+    {
+        try
         {
-            var modded = Directory.Exists(Path.Combine(home, "patched"));
-            versions.Add(new Version { Folder = home, Name = modded ? "Legacy of Solaris" : "Original game",
-                Text = modded ? "Sonic '06 with new areas, new moves and many fixes." : "Sonic '06 as it was released, with fixes for PC." });
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soleanna Launcher"); var file = Path.Combine(folder, "Michroma-Regular.ttf"); Directory.CreateDirectory(folder);
+            using (var stream = Resource("Michroma-Regular.ttf")) if (!File.Exists(file) || new FileInfo(file).Length != stream.Length) using (var output = File.Create(file)) stream.CopyTo(output);
+            return new FontFamily(new Uri(folder + "\\"), "./#Michroma");
         }
-
-        // An unmodded copy can sit in "original", or anywhere else that launcher.txt points to.
-        var original = Path.Combine(home, "original"); var note = Path.Combine(home, "launcher.txt");
-        if (File.Exists(note)) original = Path.GetFullPath(Path.Combine(home, File.ReadAllText(note).Trim()));
-        if (File.Exists(Path.Combine(original, Exe)))
-            versions.Add(new Version { Folder = original.TrimEnd('\\'), Name = "Original game", Text = "Sonic '06 as it was released, with fixes for PC. It has its own saves and settings." });
+        catch (Exception) { return new FontFamily("Segoe UI Semibold"); }
     }
 
-    void Select(Version version)
+    static bool Installed(Version version) { return File.Exists(Path.Combine(version.Folder, Setup.Exe)); }
+    void Select(Version version) { current = version; config = new GameConfig(version.Folder); picture.Source = Load(version.Picture); }
+
+    // ---- Screens
+
+    void Refresh() { Show(screen); }
+
+    void Show(string name)
     {
-        current = version; config = new GameConfig(version.Folder); versionText.Text = version.Text;
-        if (tabs.Children.Count > 0) ShowPage();
-        Refresh();
+        var refocus = items.Children.OfType<RadioButton>().Any(b => b.IsKeyboardFocused);
+        screen = name; items.Children.Clear(); page.Children.Clear();
+        var words = name.Split(' ');
+        panel.Visibility = words[0] == "main" ? Visibility.Collapsed : Visibility.Visible; logo.Visibility = words[0] == "main" ? Visibility.Visible : Visibility.Collapsed;
+        if (words[0] == "main") Main(words.Length > 1 ? words[1] : ""); else if (words[0] == "options") Options(words[1]); else SetupScreen(words[1]);
+        if (problem != "") info.Text = problem;
+        info.Foreground = new SolidColorBrush(problem != "" ? Color.FromRgb(0xFF, 0xC9, 0x7A) : Colors.White);
+        if (refocus) foreach (RadioButton button in items.Children) if (button.IsChecked == true) button.Focus();
     }
 
-    // The game writes its settings when it closes, which would undo changes made here meanwhile.
+    void Item(string text, bool selected, string mark, Action choose)
+    {
+        var button = new RadioButton { Content = text, IsChecked = selected, Tag = mark, Style = (Style)window.FindResource("Item"), FontFamily = menuFont, IsEnabled = !busy || selected };
+        button.Checked += delegate { problem = ""; choose(); };
+        items.Children.Add(button);
+    }
+
+    void Go(string text, bool enabled, Action action) { go.Content = text; go.IsEnabled = enabled && !busy; goAction = action; }
+
+    void Main(string choice)
+    {
+        header.Text = "MAIN MENU";
+        Item(soleanna.Name, choice == "" && current == soleanna, "", delegate { Select(soleanna); Show("main"); });
+        Item(marathon.Name, choice == "" && current == marathon, "", delegate { Select(marathon); Show("main"); });
+        Item("OPTIONS", choice == "options", "", delegate { Show("main options"); });
+        Item("SETUP", choice == "setup", "", delegate { Show("main setup"); });
+
+        if (choice == "options") { info.Text = "Display, sound and more, for " + Pretty(current) + "."; Go("OPEN", true, delegate { Show("options display"); }); }
+        else if (choice == "setup") { info.Text = "Add your game and the mods, or build the game again after an update."; Go("OPEN", true, delegate { Show(NextStep()); }); }
+        else
+        {
+            var running = IsRunning(); info.Text = running ? "The game is open." : current.Text;
+            if (Installed(current)) Go("PLAY", !running, Play);
+            else if (current == soleanna || !setup.HasGame) Go("SET UP", true, delegate { Show(NextStep()); });
+            else Go("INSTALL", true, InstallMarathon);
+        }
+    }
+
+    static string Pretty(Version version) { return version.Modded ? "Legend of Soleanna" : "Marathon Recompiled"; }
+
     bool IsRunning()
     {
-        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Exe)))
-        {
-            try { if (string.Equals(process.MainModule.FileName, Path.Combine(current.Folder, Exe), StringComparison.OrdinalIgnoreCase)) return true; }
-            catch (Exception) { }
-        }
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(Setup.Exe)))
+            try { if (string.Equals(process.MainModule.FileName, Path.Combine(current.Folder, Setup.Exe), StringComparison.OrdinalIgnoreCase)) return true; } catch (Exception) { }
         return false;
     }
 
-    void Refresh()
+    async void Play()
     {
-        if (busy) return;
-        var running = IsRunning();
-        page.IsEnabled = !running; play.IsEnabled = !running;
-        status.Text = running ? "The game is open. Close it to change settings." : "";
+        if (IsRunning()) { Refresh(); return; }
+        if (current == marathon && setup.MarathonVersion != null)
+        {
+            // Playing always works, even without internet.
+            info.Text = "Looking for updates..."; go.IsEnabled = false;
+            try { if (await Task.Run(() => setup.NewestMarathon()) != setup.MarathonVersion) await Task.Run(() => setup.InstallMarathon(delegate { })); } catch (Exception) { }
+        }
+        try { Process.Start(new ProcessStartInfo(Path.Combine(current.Folder, Setup.Exe)) { WorkingDirectory = current.Folder, UseShellExecute = false }); window.Close(); }
+        catch (Exception error) { problem = "The game didn't start: " + error.Message; Refresh(); }
     }
 
-    void Play()
+    async void InstallMarathon() { if (await Work("Downloading Marathon Recompiled", report => setup.InstallMarathon(report))) Show("main"); }
+
+    // Runs something slow while the window stays usable.
+    async Task<bool> Work(string what, Action<Action<double>> work)
     {
-        Refresh();
-        if (!play.IsEnabled) return;
-        try { Process.Start(new ProcessStartInfo(Path.Combine(current.Folder, Exe)) { WorkingDirectory = current.Folder, UseShellExecute = false }); window.Close(); }
-        catch (Exception error) { status.Text = "The game didn't start: " + error.Message; }
+        busy = true; problem = ""; doing = what; amount = -1; Refresh(); info.Text = what;
+        var shown = DateTime.MinValue;
+        Action<double> report = value => { if (value >= 0 && value < 1 && (DateTime.Now - shown).TotalMilliseconds < 200) return; shown = DateTime.Now; window.Dispatcher.BeginInvoke(new Action(delegate { amount = value; Update(); })); };
+        try { await Task.Run(() => work(report)); return true; }
+        catch (Exception error) { problem = error.Message; return false; }
+        finally { busy = false; doing = ""; Refresh(); }
     }
 
-    void ShowPage()
+    ProgressBar bar; TextBlock barText;
+    void Step(string text) { window.Dispatcher.BeginInvoke(new Action(delegate { doing = text; Update(); })); }
+    void Update()
     {
-        page.Children.Clear();
+        var text = doing + (amount >= 0 ? "  " + (int)(amount * 100) + "%" : "...");
+        if (screen.StartsWith("setup") && bar != null) { bar.IsIndeterminate = amount < 0; bar.Value = Math.Max(0, amount) * 100; barText.Text = text; } else if (busy) info.Text = text;
+    }
+
+    void Bar()
+    {
+        barText = Words("", 14, 0, 14, 0, 6); bar = new ProgressBar(); page.Children.Add(bar); Update();
+    }
+
+    // ---- Setup
+
+    string NextStep() { return !setup.HasGame ? "setup game" : setup.FindMods().Count < Setup.Needed.Length ? "setup mods" : !setup.HasTools ? "setup tools" : "setup build"; }
+
+    void SetupScreen(string step)
+    {
+        var found = setup.FindMods(); bool game = setup.HasGame, mods = found.Count == Setup.Needed.Length, tools = setup.HasTools; const string done = "\u2714";
+        header.Text = "SETUP"; picture.Source = Load(step == "game" ? "twn.jpg" : step == "mods" ? "kdv.jpg" : step == "tools" ? "egg.jpg" : "wvo.jpg");
+        Item("1  YOUR GAME", step == "game", game ? done : "", delegate { Show("setup game"); });
+        Item("2  THE MODS", step == "mods", mods ? done : "", delegate { Show("setup mods"); });
+        Item("3  BUILD TOOLS", step == "tools", tools ? done : "", delegate { Show("setup tools"); });
+        Item("4  BUILD", step == "build", Installed(soleanna) ? done : "", delegate { Show("setup build"); });
+        Item("BACK", false, "", delegate { Select(current); Show("main"); });
+
+        if (step == "game")
+        {
+            Words("Your copy of Sonic '06", 20); Words("You need the Xbox 360 version of Sonic the Hedgehog (2006) as an ISO file, made from your own disc. A normal one is right: Legacy of Solaris is added in the next step.", 14.5, 0, 6, 0, 10);
+            if (game) { Words(done + "  Your game is ready.", 16, 0, 6, 0, 6); if (!setup.IsTestedGame()) Words("Heads up: this is another release than the one this was tested with, so setup could fail.", 14, 0, 0, 0, 6); }
+            else if (busy) Bar();
+            else
+            {
+                Row("ISO file", "It gets copied next to the launcher, which takes about 6 GB.", Button("Choose...", PickDisc));
+                Row("Game folder", "If you already play Marathon Recompiled: its folder, or any with default.xex in it.", Button("Choose...", PickFolder));
+            }
+            info.Text = game ? "Next: the mods." : "Your files stay on your PC and are only read."; Go("NEXT", game, delegate { problem = ""; Show("setup mods"); });
+        }
+        else if (step == "mods")
+        {
+            Words("Download the mods", 20); Words("Open each page and download the newest file. The launcher finds them in your Downloads folder by itself.", 14.5, 0, 6, 0, 10);
+            foreach (var mod in Setup.Needed)
+            {
+                var it = mod;
+                if (found.ContainsKey(it.Key)) Row(it.Name, "by " + it.Author, new TextBlock { Text = done, FontSize = 20, FontFamily = new FontFamily("Segoe UI Symbol"), Foreground = new SolidColorBrush(Color.FromRgb(0x8C, 0xF0, 0xA8)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+                else Row(it.Name, "by " + it.Author, Button(it.Link.EndsWith(".zip") ? "Download" : "Open page", delegate { Process.Start(it.Link); }));
+            }
+            if (busy) Bar(); else if (!mods) { var pick = Button("I saved them somewhere else...", PickMods); pick.HorizontalAlignment = HorizontalAlignment.Left; pick.Margin = new Thickness(0, 6, 0, 0); page.Children.Add(pick); }
+            info.Text = mods ? "All mods are here. Next: the build tools." : "Still missing: " + (Setup.Needed.Length - found.Count) + ". Thank the authors on their pages if you like their work!"; Go("NEXT", mods, delegate { problem = ""; Show("setup tools"); });
+        }
+        else if (step == "tools")
+        {
+            Words("Build tools", 20); Words("The game gets built on your PC, from your own files. That's why nothing from SEGA or the mods is included in this download. It needs Microsoft's free C++ build tools and Git.", 14.5, 0, 6, 0, 10);
+            if (tools) Words(done + "  The build tools are ready.", 16, 0, 6, 0, 6);
+            else if (busy) Bar();
+            else Row("Install them for me", "Several GB from Microsoft. Windows asks for permission once. By installing, you accept Microsoft's license terms.", Button("Install", InstallTools));
+            info.Text = tools ? "Next: building the game." : "You can remove them again after the game is built."; Go("NEXT", tools, delegate { problem = ""; Show("setup build"); });
+        }
+        else
+        {
+            var ready = game && mods && tools;
+            Words(Installed(soleanna) ? "Legend of Soleanna is ready" : "Build Legend of Soleanna", 20);
+            Words("This puts your game and the mods together and builds the program. It can take half an hour or more, depending on your PC. It uses the whole processor meanwhile, so it's a good time for a break.", 14.5, 0, 6, 0, 10);
+            if (busy) Bar(); else if (!ready) Words("Finish the steps before this one first.", 15);
+            info.Text = busy ? "You can keep using your PC. Details are in setup.log." : Installed(soleanna) ? "Building again gets the newest version. Your saves stay." : "Needs about 15 GB of free space.";
+            if (Installed(soleanna) && !busy) { var again = Button("Build again", Build); again.IsEnabled = ready && soleanna.Folder != home; again.HorizontalAlignment = HorizontalAlignment.Left; page.Children.Add(again); Go("DONE", true, delegate { problem = ""; Select(soleanna); Show("main"); }); }
+            else Go("BUILD", ready, Build);
+        }
+    }
+
+    async void PickDisc()
+    {
+        var pick = new OpenFileDialog { Title = "Choose your Sonic '06 ISO", Filter = "Disc images|*.iso|All files|*.*" };
+        if (pick.ShowDialog(window) == true && await Work("Copying the game", report => setup.AddDisc(pick.FileName, report))) Show("setup game");
+    }
+
+    void PickFolder()
+    {
+        // Windows' small folder window needs another library, so ask for the file inside.
+        var pick = new OpenFileDialog { Title = "Choose default.xex in your game folder", Filter = "The game|default.xex" };
+        if (pick.ShowDialog(window) != true) return;
+        problem = ""; try { setup.AddFolder(Path.GetDirectoryName(pick.FileName)); } catch (Exception error) { problem = error.Message; }
+        Show("setup game");
+    }
+
+    async void PickMods()
+    {
+        var pick = new OpenFileDialog { Title = "Choose the mod downloads", Filter = "Archives|*.rar;*.zip;*.7z", Multiselect = true };
+        if (pick.ShowDialog(window) != true) return;
+        await Work("Adding the mods", delegate { foreach (var file in pick.FileNames) { var mod = setup.Identify(file); if (mod == null) throw new Exception(Path.GetFileName(file) + " isn't one of the mods in the list."); setup.AddMod(mod, file); } });
+    }
+
+    async void InstallTools() { await Work("Getting the build tools", report => setup.InstallTools(Step, report)); }
+    async void Build() { if (await Work("Starting", report => setup.Build(Step, report))) Show("setup build"); }
+
+    // ---- Options
+
+    void Options(string tab)
+    {
+        header.Text = "OPTIONS"; var running = IsRunning();
+        foreach (var name in new[] { "display", "sound", "game", "extras" }) { var it = name; Item(it.ToUpperInvariant(), it == tab, "", delegate { Show("options " + it); }); }
+        Item("BACK", false, "", delegate { Show("main"); });
+        info.Text = running ? "The game is open. Close it to change settings." : !Installed(current) ? "Set the game up first." : "Settings for " + Pretty(current) + ". They are saved right away.";
+        page.IsEnabled = !running && Installed(current); Go("DONE", true, delegate { page.IsEnabled = true; Show("main"); });
+
         switch (tab)
         {
-            case "Display":
+            case "display":
                 Switch("Fullscreen", "", "Video", "Fullscreen", true);
-                Choice("Picture sharpness", "Higher looks sharper but needs a stronger graphics card.", "Video", "ResolutionScale", "1", false,
-                    "0.5", "50% (fastest)", "0.75", "75%", "1", "100%", "1.5", "150%", "2", "200% (sharpest)");
-                Choice("Frame rate", "The game was made for 60 or less. Higher can cause glitches.", "Video", "FPS", "60", false, "30", "30", "60", "60 (recommended)", "120", "120", "144", "144", "240", "240");
+                Choice("Picture sharpness", "Higher needs a stronger graphics card.", "Video", "ResolutionScale", "1", false, "0.5", "50% (fastest)", "0.75", "75%", "1", "100%", "1.5", "150%", "2", "200% (sharpest)");
+                Choice("Frame rate", "Above 60 can cause glitches.", "Video", "FPS", "60", false, "30", "30", "60", "60 (recommended)", "120", "120", "144", "144", "240", "240");
                 Switch("VSync", "Prevents tearing.", "Video", "VSync", true);
                 Choice("Edge smoothing", "", "Video", "AntiAliasing", "4x MSAA", true, "Off", "Off", "2x MSAA", "Low", "4x MSAA", "Medium", "8x MSAA", "High");
                 Choice("Shadows", "", "Video", "ShadowResolution", "4096", true, "1024", "Low", "2048", "Medium", "4096", "High", "8192", "Very high");
                 Choice("Reflections", "", "Video", "ReflectionResolution", "Half", true, "Quarter", "Low", "Half", "Medium", "Full", "High");
                 Switch("Show frame rate", "", "Video", "ShowFPS", false);
                 break;
-            case "Sound":
-                Volume("Overall volume", "MasterVolume", "1");
-                Volume("Music", "MusicVolume", "0.6");
-                Volume("Effects", "EffectsVolume", "0.6");
+            case "sound":
+                Volume("Overall volume", "MasterVolume", "1"); Volume("Music", "MusicVolume", "0.6"); Volume("Effects", "EffectsVolume", "0.6");
                 Choice("Speakers", "", "Audio", "ChannelConfiguration", "Stereo", true, "Stereo", "Stereo", "Surround", "Surround");
                 Switch("Mute when in the background", "", "Audio", "MuteOnFocusLost", true);
                 break;
-            case "Game":
+            case "game":
                 Choice("Text language", "", "System", "Language", "English", true, "English", "English", "Japanese", "Japanese", "German", "German", "French", "French", "Spanish", "Spanish", "Italian", "Italian");
                 Choice("Voices", "", "System", "VoiceLanguage", "English", true, "English", "English", "Japanese", "Japanese");
-                Switch("Subtitles", "", "System", "Subtitles", true);
-                Switch("Hints", "", "System", "Hints", true);
+                Switch("Subtitles", "", "System", "Subtitles", true); Switch("Hints", "", "System", "Hints", true);
                 Choice("Button pictures", "", "Input", "ControllerIcons", "Auto", true, "Auto", "Automatic", "Xbox", "Xbox", "PlayStation", "PlayStation");
                 break;
             default:
                 Switch("Unlimited lives", "Removes the life counter.", "Codes", "DisableLives", false);
-                Switch("Skip character change scenes", "No cutscene when you switch to another character.", "Codes", "DisableAmigoChangeCutscenes", false);
-                Switch("Faster title screen", "No waiting before you can press a button.", "Codes", "DisableTitleInputDelay", false);
-                var silver = new SilverGrab(current.Folder, home);
-                if (silver.Available) SilverSwitch(silver);
+                if (current.Modded) Switch("Skip logos and title screen", "Starts in the main menu with your save. Without a save, the title screen still appears.", "Codes", "SkipToMainMenu", false);
+                else Switch("Skip logos", "Starts at the title screen.", "Codes", "BootDirectlyToTitle", false);
                 break;
         }
     }
+
+    // ---- Parts of a page
+
+    TextBlock Words(string text, double size, double left = 0, double top = 0, double right = 0, double bottom = 0)
+    {
+        var words = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(left, top, right, bottom) }; if (size >= 20) { words.FontFamily = menuFont; words.FontSize = 18; }
+        page.Children.Add(words); return words;
+    }
+
+    static Button Button(string text, Action action) { var button = new Button { Content = text }; button.Click += delegate { action(); }; return button; }
 
     void Row(string title, string text, FrameworkElement control)
     {
         var row = new DockPanel { MinHeight = 40 };
         DockPanel.SetDock(control, Dock.Right); row.Children.Add(control);
-        System.Windows.Automation.AutomationProperties.SetName(control, title);
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 20, 0) };
-        words.Children.Add(new TextBlock { Text = title });
-        if (text != "") words.Children.Add(new TextBlock { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(0xA9, 0xBA, 0xD1)) });
+        System.Windows.Automation.AutomationProperties.SetName(control, control is Button ? ((Button)control).Content + " " + title : title);
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 0) };
+        words.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold });
+        if (text != "") words.Children.Add(new TextBlock { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.FromRgb(0xBF, 0xD2, 0xF7)) });
         row.Children.Add(words);
-        page.Children.Add(new Border { Child = row, Background = (Brush)window.FindResource("Panel"), CornerRadius = new CornerRadius(6), Padding = new Thickness(16, 7, 16, 7), Margin = new Thickness(0, 0, 8, 6) });
+        page.Children.Add(new Border { Child = row, BorderBrush = new SolidColorBrush(Color.FromRgb(0x2A, 0x4A, 0x94)), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(4, 4, 8, 4) });
     }
 
+    // The game writes its settings when it closes, which would undo changes made here meanwhile.
     void Save(string section, string key, string value)
     {
-        try
-        {
-            if (IsRunning()) { Refresh(); return; }
-            config.Set(section, key, value); status.Text = "";
-        }
-        catch (Exception error) { status.Text = "The setting wasn't saved: " + error.Message; }
+        try { if (IsRunning()) { Refresh(); return; } config.Set(section, key, value); }
+        catch (Exception error) { info.Text = "The setting wasn't saved: " + error.Message; }
     }
 
     void Switch(string title, string text, string section, string key, bool fallback)
@@ -312,41 +403,19 @@ class Launcher
         var slider = new Slider { Value = Math.Round(value * 100), IsSnapToTickEnabled = true, TickFrequency = 5, SmallChange = 5, LargeChange = 10 };
         var number = new TextBlock { Text = slider.Value + "%", Width = 52, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         slider.ValueChanged += delegate { number.Text = slider.Value + "%"; Save("Audio", key, (slider.Value / 100).ToString("0.##", CultureInfo.InvariantCulture)); };
-        System.Windows.Automation.AutomationProperties.SetName(slider, title);
         var both = new StackPanel { Orientation = Orientation.Horizontal }; both.Children.Add(slider); both.Children.Add(number);
+        System.Windows.Automation.AutomationProperties.SetName(slider, title);
         Row(title, "", both);
     }
 
-    void SilverSwitch(SilverGrab silver)
+    void Save(string file)
     {
-        var box = new CheckBox { IsChecked = silver.Enabled };
-        RoutedEventHandler change = async delegate
-        {
-            if (busy) return;
-            var on = box.IsChecked == true; string problem = "";
-            busy = true;
-            if (IsRunning()) { box.IsChecked = !on; busy = false; Refresh(); return; }
-            page.IsEnabled = play.IsEnabled = versionList.IsEnabled = tabs.IsEnabled = false; status.Text = "Changing Silver's fight...";
-            try { await Task.Run(delegate { silver.Set(on); }); }
-            catch (Exception error) { problem = "That didn't work: " + error.Message; box.IsChecked = !on; }
-            busy = false; versionList.IsEnabled = tabs.IsEnabled = true; Refresh();
-            if (problem != "") status.Text = problem;
-        };
-        box.Checked += change; box.Unchecked += change;
-        Row("Silver's original grab", "In Sonic's fight against Silver, he can grab you while you stand still, as in the original. Harder!", box);
-    }
-
-    void Picture(string file, string name)
-    {
-        foreach (RadioButton button in tabs.Children) if ((string)button.Content == name) button.IsChecked = true;
-        Refresh();
         var root = (FrameworkElement)window.Content; window.Content = null;
-        var host = new Border { Child = root, Background = window.Background, Width = 1024, Height = 620 };
-        host.Resources = window.Resources; System.Windows.Documents.TextElement.SetForeground(host, window.Foreground);
-        System.Windows.Documents.TextElement.SetFontFamily(host, window.FontFamily); System.Windows.Documents.TextElement.SetFontSize(host, window.FontSize);
-        host.Measure(new Size(1024, 620)); host.Arrange(new Rect(0, 0, 1024, 620)); host.UpdateLayout();
-        var picture = new RenderTargetBitmap(1024, 620, 96, 96, PixelFormats.Pbgra32); picture.Render(host);
-        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(picture));
+        var host = new Border { Child = root, Background = window.Background, Resources = window.Resources };
+        System.Windows.Documents.TextElement.SetFontFamily(host, window.FontFamily); System.Windows.Documents.TextElement.SetFontSize(host, window.FontSize); System.Windows.Documents.TextElement.SetForeground(host, window.Foreground);
+        host.Measure(new Size(1120, 640)); host.Arrange(new Rect(0, 0, 1120, 640)); host.UpdateLayout();
+        var target = new RenderTargetBitmap(1120, 640, 96, 96, PixelFormats.Pbgra32); target.Render(host);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(target));
         using (var stream = File.Create(file)) encoder.Save(stream);
     }
 }
