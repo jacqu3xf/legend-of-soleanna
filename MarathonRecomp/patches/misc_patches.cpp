@@ -268,4 +268,16 @@ PPC_FUNC(sub_822986E8)
     __imp__sub_822986E8(ctx, base);
 }
 
+// Finds one of the values set for an object placed in a stage. For an object without any values, the
+// game computes an address from an empty list and crashes on reading it. Legacy of Solaris has such an
+// object in Omega's Crisis City (missions 5007 and 5223). Report the value as missing instead.
+PPC_FUNC_IMPL(__imp__sub_82459BF0);
+PPC_FUNC(sub_82459BF0)
+{
+    __imp__sub_82459BF0(ctx, base);
+
+    if (ctx.r3.u32 < 0x1000)
+        ctx.r3.u64 = 0;
+}
+
 void NOP() {}

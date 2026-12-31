@@ -226,7 +226,7 @@ struct Archive
 struct ModSettings
 {
     bool merge{};
-    std::set<std::string> readOnly;
+    std::set<std::string> readOnly, custom;
 
     explicit ModSettings(const fs::path& path)
     {
@@ -247,18 +247,54 @@ struct ModSettings
             if (key == "merge")
                 merge = value == "true";
 
-            if (key == "read-only")
+            if (key == "read-only" || key == "custom")
             {
+                auto& names = key == "custom" ? custom : readOnly;
                 for (size_t start = 0; start < value.size();)
                 {
                     const auto comma = std::min(value.find(',', start), value.size());
-                    readOnly.insert(value.substr(start, comma - start));
+                    names.insert(value.substr(start, comma - start));
                     start = comma + 1;
                 }
             }
         }
     }
 };
+
+// The game opens only the archives listed in archive.pkg, so the ones that mods add have to be listed too.
+static void ListNewArchives(const fs::path& game, const fs::path& output, std::set<fs::path>& written, const std::set<fs::path>& archives)
+{
+    const fs::path relative = "xenon/archives/system.arc";
+    Archive system(ReadFile(written.contains(output / relative) ? output / relative : game / relative));
+
+    Node* node = FindPath(system.root, "xenon/archive.pkg");
+    if (!node)
+        throw std::runtime_error("system.arc has no archive.pkg");
+
+    Package package(Unpack(*node));
+    const Package original = package;
+    for (const auto& archive : archives)
+    {
+        // Each platform folder has its own list: use the one that has the other archives of this folder.
+        const Package::Type* list = nullptr;
+        for (const auto& type : original.types)
+        {
+            const auto isHere = [&](const Package::File& file) { return fs::exists(game / *archive.begin() / file.path); };
+            if (!type.files.empty() && std::all_of(type.files.begin(), type.files.end(), isHere) && (!list || type.files.size() > list->files.size()))
+                list = &type;
+        }
+
+        if (!list)
+            throw std::runtime_error("no list for " + archive.generic_string());
+
+        package.Edit(list->name, archive.stem().string(), "archives/" + archive.filename().string());
+        printf("  listed   %s (%s)\n", archive.generic_string().c_str(), list->name.c_str());
+    }
+
+    Pack(*node, package.Save());
+    WriteFile(output / relative, system.Save());
+    written.insert(output / relative);
+}
 
 int main(int argc, char* argv[])
 {
@@ -313,7 +349,7 @@ int main(int argc, char* argv[])
     try
     {
         const fs::path game = argv[1], output = argv[2];
-        std::set<fs::path> written;
+        std::set<fs::path> written, newArchives;
 
         for (int i = 3; i < argc; i++)
         {
@@ -356,12 +392,17 @@ int main(int argc, char* argv[])
                     }
 
                     written.insert(target);
+                    if (name.ends_with(".arc") && settings.custom.contains(name) && !fs::exists(game / relative))
+                        newArchives.insert(relative);
                 }
             }
 
             if (copied)
                 printf("  copied   %u other files\n", copied);
         }
+
+        if (!newArchives.empty())
+            ListNewArchives(game, output, written, newArchives);
 
         // Edits come last, so they see the result of every mod.
         for (int i = 3; i < argc; i++)
