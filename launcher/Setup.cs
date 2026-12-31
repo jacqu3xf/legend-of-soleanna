@@ -170,7 +170,7 @@ class Setup
         {
             step("Downloading Git");
             var archive = Path.Combine(Tools, "git.zip"); Release("git-for-windows/git", @"MinGit-[\d.]+-64-bit\.zip", archive, progress);
-            ZipFile.ExtractToDirectory(archive, Path.Combine(Tools, "git")); File.Delete(archive);
+            var partial = Path.Combine(Tools, "git.partial"); Remove(partial); ZipFile.ExtractToDirectory(archive, partial); Directory.Move(partial, Path.Combine(Tools, "git")); File.Delete(archive);
         }
         if (!HasCompiler)
         {
@@ -189,7 +189,20 @@ class Setup
     {
         NeedSpace(15L << 30); progress(-1); File.WriteAllText(Log, "");
         step("Downloading the source code");
-        if (Directory.Exists(Path.Combine(SourceFolder, ".git"))) Run(Git, "-C \"" + SourceFolder + "\" pull --ff-only", Note); else Run(Git, "clone --branch " + Branch + " " + Source + " \"" + SourceFolder + "\"", Note);
+        if (Directory.Exists(Path.Combine(SourceFolder, ".git")))
+        {
+            // Locks that stayed behind when setup was stopped would block Git.
+            foreach (var stale in Directory.GetFiles(Path.Combine(SourceFolder, ".git"), "*.lock", SearchOption.AllDirectories)) File.Delete(stale);
+            Run(Git, "-C \"" + SourceFolder + "\" pull --ff-only", Note);
+        }
+        else
+        {
+            // Only a complete download gets the final name.
+            var partial = SourceFolder + ".partial"; Remove(partial);
+            Run(Git, "clone --branch " + Branch + " " + Source + " \"" + partial + "\"", Note);
+            Directory.Move(partial, SourceFolder);
+        }
+
         Run("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(SourceFolder, "setup.ps1") + "\" -Game \"" + Game + "\" -Mods \"" + Mods + "\" -Out \"" + Soleanna + "\"", line =>
         {
             Note(line);
@@ -197,6 +210,14 @@ class Setup
             var count = Regex.Match(line, @"^\[(\d+)/(\d+)\]"); if (count.Success) progress(double.Parse(count.Groups[1].Value) / double.Parse(count.Groups[2].Value));
         });
         if (!File.Exists(Path.Combine(Soleanna, Exe))) throw new Exception("The game wasn't built. See setup.log.");
+    }
+
+    // Git marks its files read-only, which Directory.Delete stops at.
+    static void Remove(string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        foreach (var file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(folder, true);
     }
 
     void Note(string line) { lock (Log) File.AppendAllText(Log, line + "\r\n"); }

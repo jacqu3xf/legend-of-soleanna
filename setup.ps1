@@ -10,7 +10,9 @@ $ErrorActionPreference = 'Stop'
 # Not a default value above: Windows PowerShell does not always know the script's folder there yet.
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path; if (-not $Out) { $Out = "$root\Play" }; $build = "$root\out\build\soleanna"
 function Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
-function Run($what, [scriptblock]$command) { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & $command | Out-Host; $code = $LASTEXITCODE; $ErrorActionPreference = $old; if ($code) { throw "$what failed (code $code). See the messages above." } }
+# Say what went wrong in one line, without PowerShell's details.
+trap { [Console]::Error.WriteLine(($_.Exception.Message -replace '\s+', ' ')); exit 1 }
+function Run($what, [scriptblock]$command) { Step $what; $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & $command | Out-Host; $code = $LASTEXITCODE; $ErrorActionPreference = $old; if ($code) { throw "$what failed (code $code). See the messages above." } }
 
 Step 'Checking your files'
 $Game = (Resolve-Path -LiteralPath $Game).Path; $Mods = (Resolve-Path -LiteralPath $Mods).Path
@@ -36,9 +38,22 @@ cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object { 
 $env:PATH = "$vs\VC\Tools\Llvm\x64\bin;$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;$env:PATH"
 $env:VCPKG_ROOT = "$root\thirdparty\vcpkg"; $env:VCPKG_DISABLE_METRICS = '1'
 Set-Location -LiteralPath $root
-Run 'Downloading the libraries' { git submodule update --init --recursive }
+# The launcher's copy may have been stopped in the middle. Remove libraries that were only partly downloaded and put the others back in order.
+$repair = @(if ($env:SOLEANNA_LAUNCHER) { '--force' })
+if ($repair -and (Test-Path "$root\.git\modules")) {
+    foreach ($objects in Get-ChildItem "$root\.git\modules" -Recurse -Directory -Filter objects | Sort-Object { $_.FullName.Length }) {
+        $module = $objects.Parent.FullName
+        if (-not (Test-Path -LiteralPath $module)) { continue }
+        cmd /c "git --git-dir=`"$module`" rev-parse --verify --quiet HEAD^^{commit} >nul 2>nul"
+        if ($LASTEXITCODE -eq 0) { continue }
+        $library = "$root\" + $module.Substring("$root\.git\modules\".Length).Replace('\modules\', '\')
+        Write-Host "Downloading again: $library"
+        Remove-Item -LiteralPath $module -Recurse -Force
+        if (Test-Path -LiteralPath $library) { Get-ChildItem -LiteralPath $library -Force | Remove-Item -Recurse -Force }
+    }
+}
+Run 'Downloading the libraries' { git submodule update --init --recursive @repair }
 
-Step 'Preparing the build'
 $private = "$root\MarathonRecompLib\private"; New-Item -ItemType Directory -Force $private, "$Out\patched\files" | Out-Null
 Copy-Item -LiteralPath "$Game\default.xex", "$Game\xenon\archives\shader.arc", "$Game\xenon\archives\shader_lt.arc" $private -Force
 $Out = (Resolve-Path -LiteralPath $Out).Path; $files = "$Out\patched\files"; $los = $found[$order[3]]
@@ -46,7 +61,6 @@ $scripts = "$($found['Khronos'])\patch.mlua", "$root\SoleannaLib\config\core_sta
 $option = { param($name, $value) "-D$name=$($value -replace '\\', '/')" }
 Run 'Preparing the build' { cmake --preset x64-Clang-RelWithDebInfo -B $build (& $option SOLEANNA_PATCH_SCRIPTS ($scripts -join ';')) (& $option SOLEANNA_SHADER_ARC "$files\xenon\archives\shader.arc") (& $option SOLEANNA_CORE_XEX $core.FullName) }
 
-Step 'Merging the mods'
 Run 'Building the merge tool' { cmake --build $build --target modmerge u8extract --parallel $Jobs }
 Run 'Merging the mods' { & "$build\tools\modmerge\modmerge.exe" $Game $files @($order | ForEach-Object { $found[$_] }) }
 # Legacy of Solaris made Silver ignore a player who stands still. Use his original behaviour.
@@ -57,8 +71,7 @@ foreach ($folder in 'common', 'media') { if (Test-Path -LiteralPath "$($core.Dir
 $movie = 'xenon\sound\title_loop_GBn.wmv'
 Run 'Converting the title movie' { powershell -NoProfile -ExecutionPolicy Bypass -File "$root\tools\convert_movie.ps1" -In "$los\$movie" -Out "$files\$movie" }
 
-Step 'Building the game (this takes a while the first time)'
-Run 'Building the game' { cmake --build $build --target MarathonRecomp --parallel $Jobs }
+Run 'Building the game (this takes a while the first time)' { cmake --build $build --target MarathonRecomp --parallel $Jobs }
 
 Step 'Putting it together'
 Copy-Item "$build\MarathonRecomp\MarathonRecomp.exe", "$build\MarathonRecomp\MarathonRecomp.pdb", "$build\MarathonRecomp\dxcompiler.dll", "$build\MarathonRecomp\dxil.dll" $Out -Force
