@@ -1,7 +1,5 @@
 <h1 align="center"><img src="docs/images/logo.png" alt="Legend of Soleanna Recompiled" width="720"></h1>
 
-![Sonic and Tails in Soleanna, running natively on PC](docs/images/soleanna.jpg)
-
 > [!IMPORTANT]
 > **Made with AI.** The code in this fork was written with an AI assistant (Claude) and is tested by playing the game. Expect rough edges, and check the code before relying on it.
 
@@ -15,11 +13,7 @@ This isn't meant to outdo the people behind Marathon Recompiled or Legacy of Sol
 
 Windows 10 or 11 only for now.
 
-1. Download **Legend.of.Soleanna.zip** from the [newest release](https://github.com/jacqu3xf/legend-of-soleanna-recompiled/releases/latest) and extract it into a new folder on a drive with at least 20 GB free.
-2. Start **Legend of Soleanna.exe**. Windows may warn you because the program is new and not signed. In that case choose *More info*, then *Run anyway*.
-3. The launcher walks you through the rest:
-
-![The launcher](docs/images/launcher.png)
+There is no download yet. The launcher is still being worked on, and until it is ready you can build the game yourself (see *Without the launcher* below). This is what the launcher will do:
 
 | Step | What you do | What the launcher does |
 | --- | --- | --- |
@@ -40,8 +34,7 @@ These are the mods:
 > [!NOTE]
 > Setup is new and has only been tried on one PC so far. If it stops with an error, please [open an issue](https://github.com/jacqu3xf/legend-of-soleanna-recompiled/issues) with the last lines of `setup.log`.
 
-<details>
-<summary>Without the launcher</summary>
+### Without the launcher
 
 Install [Git](https://git-scm.com/) and [Visual Studio 2022](https://visualstudio.microsoft.com/downloads/) with *Desktop development with C++*, *C++ Clang Compiler for Windows* and *C++ CMake tools for Windows*. Extract all mods into one folder, open PowerShell and run these, with your own folders in the last line:
 
@@ -53,14 +46,12 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Game "D:\Sonic06\game" -Mo
 
 When it's done, start `Play\Legend of Soleanna.exe`. Keep your `game` folder where it is, because the finished game uses it.
 
-</details>
-
 ## How it works
 
 - **You bring the game.** You need a normal ISO of the Xbox 360 version, made from your own disc. There is no special ISO with Legacy of Solaris on it, and you don't need one.
 - **The mods are added on your PC.** Setup takes the files from your game, adds Khronos, Complete Physics Overhaul, Physics Companion and Legacy of Solaris on top, and puts the result in a new folder. Your own files are only read.
 - **The program is built on your PC.** Marathon Recompiled translates the game's Xbox 360 code into a Windows program. Some of these mods change that code, so the program has to be made again with the mods in it. That is why setup needs Microsoft's build tools and takes a while.
-- **Nothing from SEGA or the mods is in this repository**, except for a few screenshots.
+- **Nothing from SEGA or the mods is in this repository**, except for a few pictures.
 
 The launcher then starts either *Legend of Soleanna* (Sonic '06 with Legacy of Solaris) or *Marathon Recompiled* (Sonic '06 as it was released, always the newest official version). Each has its own saves and settings.
 
