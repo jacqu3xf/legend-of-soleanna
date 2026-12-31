@@ -1,3 +1,56 @@
+# Legend of Soleanna Recompiled
+
+An unofficial, work-in-progress fork of [Marathon Recompiled](https://github.com/sonicnext-dev/MarathonRecomp) (the native PC port of *Sonic the Hedgehog* (2006)) that can run the **Legacy of Solaris** mod and the mods it depends on.
+
+**This repository contains no game files and no mod files.** You need your own legally acquired copy of the game, and you need to download each mod from its authors.
+
+This project is not affiliated with or endorsed by SEGA, the Marathon Recompiled team or the mod authors. Please don't report problems with this fork to them: [open an issue here](../../issues) instead.
+
+## Status
+
+- Tested on Windows only. Sonic's story has been played up to Dusty Desert.
+- There is no installer or ready-made download yet. Building it is a manual process, see below.
+- Known problems: the main menu background is black, and many side missions haven't been tested.
+- Planned: a launcher with selectable gameplay options, and optional high resolution textures.
+
+## Reporting a problem
+
+[Open an issue](../../issues) and say where you were, which character you were playing and what happened. Attach the newest file from the `logs` folder next to the game. Never attach game or mod files.
+
+## Mods it runs
+
+All credit for the mods goes to their authors. Please support them and follow their terms.
+
+| Mod | Author | Where |
+| --- | --- | --- |
+| Legacy of Solaris - Physics Compatible | JotaroPowered and Lost Legacy Team | from its authors |
+| Khronos | GordinRamsay | [GameBanana](https://gamebanana.com/mods/616041) |
+| Complete Physics Overhaul | GordinRamsay | [GameBanana](https://gamebanana.com/mods/616044) |
+| Physics Companion | GordinRamsay | [GameBanana](https://gamebanana.com/mods/616042) |
+
+If you made one of these mods and have a question or an objection, please open an issue.
+
+## Building
+
+Follow [Marathon's building instructions](/docs/BUILDING.md) first. To build with the mods, also pass these to CMake:
+
+- `SOLEANNA_PATCH_SCRIPTS`: the mods' executable patch scripts, separated by `;`, in this order: Khronos, `SoleannaLib/config/core_static.mlua`, Physics Companion, Legacy of Solaris.
+- `SOLEANNA_CORE_XEX`: path to Khronos' `Core.xex`.
+- `SOLEANNA_SHADER_ARC`: path to the merged `shader.arc`.
+
+`tools/modmerge` merges the mods' archives (order: Khronos, Physics, Physics Companion, Legacy of Solaris), and `tools/convert_movie.ps1` converts the title movie. The merged files go in `patched/files` in the game folder. These steps are still rough and will be replaced by the launcher.
+
+## What this fork adds
+
+- Applies the mods' executable patches before recompiling, and recompiles Khronos' `Core.xex` as a second library (`SoleannaLib`).
+- Fixes for crashes and movie playback, some of which also apply to Marathon Recompiled itself.
+
+Licensed under the GPL-3.0, like Marathon Recompiled. This covers the code in this repository, not the game or the mods.
+
+---
+
+*Marathon Recompiled's own README follows. Its downloads and install steps are for Marathon Recompiled, not for this fork.*
+
 <p align="center">
     <img src="https://raw.githubusercontent.com/IsaacMarovitz/MarathonRecompResources/refs/heads/main/images/logo/logo_GitHub.png" width="512"/>
 </p>
