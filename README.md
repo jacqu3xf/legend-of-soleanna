@@ -1,4 +1,4 @@
-# Legend of Soleanna Recompiled
+<h1 align="center"><img src="docs/images/logo.png" alt="Legend of Soleanna Recompiled" width="720"></h1>
 
 ![Sonic and Tails in Soleanna, running natively on PC](docs/images/soleanna.jpg)
 
@@ -13,34 +13,37 @@ This isn't meant to outdo the people behind Marathon Recompiled or Legacy of Sol
 
 ## Installation
 
-Windows only for now. There is no ready-made download: a script builds the game on your PC from your own files.
+Windows 10 or 11 only for now.
 
-**1. Install the tools**
+1. Download **Legend.of.Soleanna.zip** from the [newest release](https://github.com/jacqu3xf/legend-of-soleanna-recompiled/releases/latest) and extract it into a new folder on a drive with at least 20 GB free.
+2. Start **Legend of Soleanna.exe**. Windows may warn you because the program is new and not signed. In that case choose *More info*, then *Run anyway*.
+3. The launcher walks you through the rest:
 
-- [Git](https://git-scm.com/)
-- [Visual Studio 2022](https://visualstudio.microsoft.com/downloads/) with *Desktop development with C++*, *C++ Clang Compiler for Windows* and *C++ CMake tools for Windows*
+![The launcher](docs/images/launcher.png)
 
-**2. Get the game files**
+| Step | What you do | What the launcher does |
+| --- | --- | --- |
+| **1. Your game** | Choose your ISO of the Xbox 360 version, or the `game` folder of an existing Marathon Recompiled | Reads the files from it |
+| **2. The mods** | Download them from their authors' pages | Finds them in your Downloads folder and unpacks them |
+| **3. Build tools** | Allow the installation of Microsoft's free C++ build tools (several GB) | Installs them, and Git if it's missing |
+| **4. Build** | Take a break | Puts everything together and builds the game |
 
-Install your copy of the game with [Marathon Recompiled](https://github.com/sonicnext-dev/MarathonRecomp#how-to-install). You need the `game` folder it creates, with `default.xex`, `xenon` and `win32` in it.
-
-**3. Download the mods**
-
-Extract all of these into one folder, such as `D:\Sonic06\mods`:
+These are the mods:
 
 | Mod | By |
 | --- | --- |
 | [Khronos](https://gamebanana.com/mods/616041) and its Khronos Resources download | GordinRamsay |
 | [Complete Physics Overhaul](https://gamebanana.com/mods/616044) | GordinRamsay |
 | [Physics Companion](https://gamebanana.com/mods/616042) | GordinRamsay |
-| [Legacy of Solaris](https://github.com/lost-legacy-team/LoS-Mod_Files_X) (choose *Code*, then *Download ZIP*) | JotaroPowered and Lost Legacy Team |
-
-**4. Build it**
+| [Legacy of Solaris](https://github.com/lost-legacy-team/LoS-Mod_Files_X) | JotaroPowered and Lost Legacy Team |
 
 > [!NOTE]
-> The setup script is new and has only been tried on one PC so far. If it stops with an error, please [open an issue](https://github.com/jacqu3xf/legend-of-soleanna-recompiled/issues).
+> Setup is new and has only been tried on one PC so far. If it stops with an error, please [open an issue](https://github.com/jacqu3xf/legend-of-soleanna-recompiled/issues) with the last lines of `setup.log`.
 
-Open PowerShell and run these, with your own folders in the last line:
+<details>
+<summary>Without the launcher</summary>
+
+Install [Git](https://git-scm.com/) and [Visual Studio 2022](https://visualstudio.microsoft.com/downloads/) with *Desktop development with C++*, *C++ Clang Compiler for Windows* and *C++ CMake tools for Windows*. Extract all mods into one folder, open PowerShell and run these, with your own folders in the last line:
 
 ```powershell
 git clone https://github.com/jacqu3xf/legend-of-soleanna-recompiled.git
@@ -48,7 +51,9 @@ cd legend-of-soleanna-recompiled
 powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Game "D:\Sonic06\game" -Mods "D:\Sonic06\mods"
 ```
 
-The first build takes a while. When it's done, start `Play\Legend of Soleanna.exe`, the launcher. Keep your `game` folder where it is, because the finished game uses it.
+When it's done, start `Play\Legend of Soleanna.exe`. Keep your `game` folder where it is, because the finished game uses it.
+
+</details>
 
 ## How it works
 

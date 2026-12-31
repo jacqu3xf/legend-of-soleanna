@@ -58,6 +58,8 @@
       <Path Data="M486,80 L404,560" Stroke="White" StrokeThickness="3" Opacity="0.85"/>
     </Canvas>
     <StackPanel x:Name="Items" HorizontalAlignment="Left" VerticalAlignment="Top" Width="430" Margin="0,128,0,0"/>
+    <Rectangle Width="660" Height="300" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,70,-26,0" Visibility="{Binding Visibility, ElementName=Logo}">
+      <Rectangle.Fill><RadialGradientBrush><GradientStop Color="#C004123A" Offset="0"/><GradientStop Color="#A004123A" Offset="0.5"/><GradientStop Color="#0004123A" Offset="1"/></RadialGradientBrush></Rectangle.Fill></Rectangle>
     <Image x:Name="Logo" Width="500" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,128,54,0"/>
     <!-- right: options and setup -->
     <Border x:Name="Panel" Visibility="Collapsed" Width="640" HorizontalAlignment="Right" Margin="0,112,20,96" Background="#E6061A4E" BorderBrush="#9FC4FF" BorderThickness="1">
