@@ -3010,6 +3010,17 @@ void Video::ComputeViewportDimensions()
 {
     uint32_t width = g_swapChain->getWidth();
     uint32_t height = g_swapChain->getHeight();
+
+    // A minimised window has no size. Keep the last one, as the game would create empty surfaces and crash.
+    if (width == 0 || height == 0)
+    {
+        if (s_viewportWidth != 0 && s_viewportHeight != 0)
+            return;
+
+        width = 1280;
+        height = 720;
+    }
+
     float aspectRatio = static_cast<float>(width) / static_cast<float>(height);
 
     switch (Config::AspectRatio)

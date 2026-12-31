@@ -14,6 +14,9 @@
 #include <apu/audio.h>
 #include <hid/hid.h>
 #include <user/config.h>
+#ifdef SOLEANNA_CORE
+#include "../SoleannaLib/core/crash_report.h"
+#endif
 #include <user/paths.h>
 #include <kernel/xdbf.h>
 #include <install/installer.h>
@@ -177,6 +180,11 @@ int main(int argc, char *argv[])
 #endif
 
     os::process::CheckConsole();
+
+#ifdef SOLEANNA_CORE
+    OpenLogFile();
+    InstallCrashReport();
+#endif
 
     if (!os::registry::Init())
         LOGN_WARNING("OS does not support registry.");

@@ -6,6 +6,8 @@
 #ifdef _WIN32
 #include <cpu/ppc_context.h>
 #include <dbghelp.h>
+#include <io.h>
+#include <os/process.h>
 
 static LONG WINAPI ReportCrash(EXCEPTION_POINTERS* info)
 {
@@ -60,6 +62,37 @@ static LONG WINAPI ReportCrash(EXCEPTION_POINTERS* info)
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
+void OpenLogFile()
+{
+    // Tests redirect the output themselves. When started by double-clicking there is nowhere to
+    // print to, so keep a log for each session in the "logs" folder next to the game.
+    const auto output = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (output && output != INVALID_HANDLE_VALUE && GetFileType(output) != FILE_TYPE_UNKNOWN)
+        return;
+
+    wchar_t path[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, path, MAX_PATH);
+    const auto folder = std::filesystem::path(path).parent_path() / "logs";
+
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+
+    SYSTEMTIME time;
+    GetLocalTime(&time);
+    const auto file = folder / fmt::format("{:04}-{:02}-{:02} {:02}-{:02}-{:02}.log",
+        time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond);
+
+    if (_wfreopen(file.c_str(), L"w", stdout))
+    {
+        os::process::g_consoleVisible = true; // the logger prints only if this is set
+        setvbuf(stdout, nullptr, _IONBF, 0);
+        // One file handle for both, so that their lines stay in order.
+        _wfreopen(L"NUL", L"w", stderr);
+        _dup2(_fileno(stdout), _fileno(stderr));
+        setvbuf(stderr, nullptr, _IONBF, 0);
+    }
+}
+
 void InstallCrashReport()
 {
     fflush(stdout);
@@ -67,5 +100,6 @@ void InstallCrashReport()
     SetUnhandledExceptionFilter(ReportCrash);
 }
 #else
+void OpenLogFile() {}
 void InstallCrashReport() {}
 #endif
