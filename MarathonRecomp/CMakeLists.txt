@@ -448,6 +448,19 @@ target_link_libraries(MarathonRecomp PRIVATE
 
 target_link_libraries(MarathonRecomp PRIVATE ffmpeg)
 
+if (TARGET SoleannaLib)
+    target_sources(MarathonRecomp PRIVATE
+        "${CMAKE_SOURCE_DIR}/SoleannaLib/core/core_hooks.cpp"
+        "${CMAKE_SOURCE_DIR}/SoleannaLib/core/core_kernel.cpp"
+        "${CMAKE_SOURCE_DIR}/SoleannaLib/core/core_loader.cpp"
+        "${CMAKE_SOURCE_DIR}/SoleannaLib/core/crash_report.cpp"
+    )
+    target_link_libraries(MarathonRecomp PRIVATE SoleannaLib)
+    if (WIN32)
+        target_link_libraries(MarathonRecomp PRIVATE dbghelp)
+    endif()
+endif()
+
 target_include_directories(MarathonRecomp PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     "${CMAKE_CURRENT_SOURCE_DIR}/api"

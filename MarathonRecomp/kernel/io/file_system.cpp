@@ -399,6 +399,19 @@ std::filesystem::path FileSystem::ResolvePath(const std::string_view& path, bool
         }
     }
 
+    // Files from mods live in their own folder, which is laid out like the game's.
+    if (path.starts_with("game:\\"))
+    {
+        std::string relativePath(path.substr(6));
+        std::replace(relativePath.begin(), relativePath.end(), '\\', '/');
+
+        auto overlayPath = GetGamePath() / "patched" / "files" / relativePath;
+        std::error_code ec;
+
+        if (std::filesystem::is_regular_file(overlayPath, ec))
+            return overlayPath;
+    }
+
     thread_local std::string builtPath;
     builtPath.clear();
 

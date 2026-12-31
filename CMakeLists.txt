@@ -55,4 +55,5 @@ add_subdirectory(${MARATHON_RECOMP_TOOLS_ROOT})
 
 # Include sub-projects.
 add_subdirectory("MarathonRecompLib")
+add_subdirectory("SoleannaLib")
 add_subdirectory("MarathonRecomp")
