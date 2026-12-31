@@ -31,7 +31,7 @@ class Setup
         new Mod { Key = "resources", Name = "Khronos Resources (on the same page)", Author = "GordinRamsay", Link = "https://gamebanana.com/mods/616041", Is = t => t == "Core.xex" },
         new Mod { Key = "physics", Name = "Complete Physics Overhaul", Author = "GordinRamsay", Link = "https://gamebanana.com/mods/616044", Is = t => t == "Physics" },
         new Mod { Key = "companion", Name = "Physics Companion", Author = "GordinRamsay", Link = "https://gamebanana.com/mods/616042", Is = t => t == "Physics Companion" },
-        new Mod { Key = "solaris", Name = "Legacy of Solaris", Author = "JotaroPowered and Lost Legacy Team", Link = "https://github.com/lost-legacy-team/LoS-Mod_Files_X/archive/refs/heads/main.zip", Is = t => t.StartsWith("Legacy of Solaris") }
+        new Mod { Key = "solaris", Name = "Legacy of Solaris", Author = "JotaroPowered and Lost Legacy Team", Link = "https://github.com/lost-legacy-team/LoS-Mod_Files_X/archive/refs/heads/master.zip", Is = t => t.StartsWith("Legacy of Solaris") }
     };
 
     public Setup(string home)
