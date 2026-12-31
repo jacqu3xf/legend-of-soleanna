@@ -381,6 +381,21 @@ CsdModifier* CsdModifierManager::FindNodeModifier(const uint32_t in_data)
     return nullptr;
 }
 
+uint64_t CsdModifierManager::FindNodeHash(const uint32_t in_data)
+{
+    std::lock_guard lock(g_Mutex);
+
+    for (const auto& [pProject, rProjectInfo] : g_Projects)
+    {
+        const auto path = rProjectInfo.Paths.find(g_memory.Translate(in_data));
+
+        if (path != rProjectInfo.Paths.end())
+            return path->second;
+    }
+
+    return 0;
+}
+
 static size_t _GetTotalModifierCount(const xxHashMap<CsdModifier>& in_rModifierMap, size_t* out_pSize)
 {
     const auto result = in_rModifierMap.size();

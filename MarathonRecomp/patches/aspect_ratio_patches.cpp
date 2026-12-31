@@ -200,6 +200,104 @@ float AspectRatioPatches::AlignY(float in_offset)
     return in_offset;
 }
 
+// The action gauge sits where the text boxes open, so it moves above them while one is visible.
+static class GaugeLift
+{
+    using Clock = std::chrono::steady_clock;
+
+    static constexpr float GAUGE_BOTTOM = 656.0f;
+    static constexpr float MARGIN = 12.0f;
+    static constexpr float SPEED = 14.0f;
+
+    enum class SceneKind { Other, Gauge, Box };
+
+    SceneKind m_scene{};
+    float m_lift{};
+    float m_boxTop{};
+    float m_newBoxTop{ 720.0f };
+    Clock::time_point m_lastBox{};
+    Clock::time_point m_lastUpdate{};
+
+public:
+    void BeginScene(const uint32_t in_scene)
+    {
+        static const std::array<uint64_t, 12> s_gauge =
+        {
+            HashStr("sprite/maindisplay/power"),
+            HashStr("sprite/maindisplay/power_a"),
+            HashStr("sprite/maindisplay/power_bar_anime"),
+            HashStr("sprite/maindisplay/power_bar_effect"),
+            HashStr("sprite/maindisplay/custom_bar_anime"),
+            HashStr("sprite/maindisplay/custom_gem"),
+            HashStr("sprite/maindisplay/custom_level"),
+            HashStr("sprite/maindisplay/bar_ue"),
+            HashStr("sprite/gadget_ber/gadget_bar/gadgetbar"),
+            HashStr("sprite/gadget_ber/gadget_bar/gadgetbar_anime"),
+            HashStr("sprite/gadget_ber/gadget_bar/gadgetbar_ue"),
+            HashStr("sprite/gadget_ber/gadget_bar/icon_text")
+        };
+
+        static const std::array<uint64_t, 2> s_boxes =
+        {
+            HashStr("sprite/talkwindow/talkwindow/window"),
+            HashStr("sprite/pausemenu/pausemenu/mission")
+        };
+
+        const auto hash = CsdModifierManager::FindNodeHash(in_scene);
+
+        m_scene = SceneKind::Other;
+
+        if (std::find(s_boxes.begin(), s_boxes.end(), hash) != s_boxes.end())
+        {
+            m_scene = SceneKind::Box;
+        }
+        else if (std::find(s_gauge.begin(), s_gauge.end(), hash) != s_gauge.end())
+        {
+            m_scene = SceneKind::Gauge;
+            Update();
+        }
+    }
+
+    void EndScene()
+    {
+        m_scene = SceneKind::Other;
+    }
+
+    // Moves the gauge, or remembers where a visible box begins.
+    void Apply(Chao::CSD::Vertex* in_pVertex)
+    {
+        if (m_scene == SceneKind::Gauge)
+        {
+            in_pVertex->Y = in_pVertex->Y - m_lift;
+        }
+        else if (m_scene == SceneKind::Box && in_pVertex->Color.A() >= 64)
+        {
+            m_newBoxTop = std::min(m_newBoxTop, in_pVertex->Y.get());
+            m_lastBox = Clock::now();
+        }
+    }
+
+private:
+    void Update()
+    {
+        const auto now = Clock::now();
+        const auto delta = std::min(std::chrono::duration<float>(now - m_lastUpdate).count(), 0.1f);
+
+        m_lastUpdate = now;
+
+        if (m_newBoxTop < 720.0f)
+            m_boxTop = m_newBoxTop;
+
+        m_newBoxTop = 720.0f;
+
+        const auto isBoxVisible = now - m_lastBox < std::chrono::milliseconds(100);
+        const auto target = isBoxVisible ? std::max(GAUGE_BOTTOM + MARGIN - m_boxTop, 0.0f) : 0.0f;
+
+        m_lift = std::lerp(m_lift, target, 1.0f - std::exp(-SPEED * delta));
+    }
+}
+g_gaugeLift{};
+
 // Chao::CSD::Scene::Render
 PPC_FUNC_IMPL(__imp__sub_828C8F60);
 PPC_FUNC(sub_828C8F60)
@@ -213,6 +311,8 @@ PPC_FUNC(sub_828C8F60)
         const auto flags = g_pSceneModifier->GetFlags();
 
         pScene->FPS = ((flags & CSD_SCENE_DISABLE_MOTION) != 0) ? 0 : 60;
+
+        g_gaugeLift.BeginScene(ctx.r3.u32);
 
         if (g_aspectRatio != WIDE_ASPECT_RATIO)
         {
@@ -238,6 +338,8 @@ PPC_FUNC(sub_828C8F60)
     }
 
     __imp__sub_828C8F60(ctx, base);
+
+    g_gaugeLift.EndScene();
 }
 
 void RenderCsdCastNodeMidAsmHook(PPCRegister& r10, PPCRegister& r27)
@@ -565,6 +667,8 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
     for (size_t i = 0; i < ctx.r5.u32; i++)
     {
         const auto vertex = getVertex(i);
+
+        g_gaugeLift.Apply(vertex);
 
         const auto x = transform.Offset.X + (vertex->X - transform.Origin.X) * transform.Scale.X;
         const auto y = transform.Offset.Y + (vertex->Y - transform.Origin.Y) * transform.Scale.Y;

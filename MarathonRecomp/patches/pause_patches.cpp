@@ -154,6 +154,15 @@ PPC_FUNC(sub_82509870)
                         break;
                     }
 
+                    case Sonicteam::PauseTask::PauseTaskState_Idle:
+                    {
+                        // The closing animation can take longer than the pause menu needs to open.
+                        if (pPauseTask->m_spHUDPause->m_ShowMissionWindow)
+                            in_pTask->Update(ctx.f1.f64);
+
+                        break;
+                    }
+
                     case Sonicteam::PauseTask::PauseTaskState_Closed:
                     {
                         if (!pPauseTask->m_spHUDPause->m_ShowMissionWindow)

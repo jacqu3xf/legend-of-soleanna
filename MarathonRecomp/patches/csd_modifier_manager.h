@@ -48,6 +48,7 @@ public:
 
     static const void* FindNode(XXH64_hash_t in_hash);
     static CsdModifier* FindNodeModifier(uint32_t in_data);
+    static uint64_t FindNodeHash(uint32_t in_data);
 
     static size_t GetTotalTemplateCount(size_t* out_pSize = nullptr);
     static size_t GetTotalModifierCount(size_t* out_pSize = nullptr);

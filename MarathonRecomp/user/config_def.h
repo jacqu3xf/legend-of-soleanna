@@ -154,7 +154,7 @@ CONFIG_DEFINE_LOCALISED("Codes", bool, RestoreHomingFlips, false, false);
 CONFIG_DEFINE_LOCALISED("Codes", bool, RestoreHomingGravity, false, false);
 CONFIG_DEFINE_LOCALISED("Codes", bool, RestoreHomingSpam, false, false)
 CONFIG_DEFINE_LOCALISED("Codes", bool, RestoreLoadingTransition, false, false);
-CONFIG_DEFINE_LOCALISED("Codes", bool, RestorePauseMissionText, false, false);
+CONFIG_DEFINE_LOCALISED("Codes", bool, RestorePauseMissionText, true, false);
 CONFIG_DEFINE_LOCALISED("Codes", bool, RestoreRingExplosionPhysics, false, false);
 CONFIG_DEFINE_LOCALISED("Codes", bool, RestoreRotationInterpolation, false, false);
 CONFIG_DEFINE_LOCALISED("Codes", bool, RestoreSilverBossThrow, false, false);
