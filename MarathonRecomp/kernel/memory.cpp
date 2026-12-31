@@ -2,15 +2,16 @@
 #include "memory.h"
 #include "xdm.h"
 
-constexpr size_t DEFAULT_HOST_MEMORY_BEGIN = 0x100000000;
+// The lower half of the address has to be zero: the game crashes at startup with any other one. Something
+// else can be at the first address already, as Windows places things at random, so try the next ones.
+constexpr size_t HOST_MEMORY_STEP = 0x100000000;
+constexpr size_t HOST_MEMORY_TRIES = 256;
 
 Memory::Memory()
 {
 #ifdef _WIN32
-    base = (uint8_t*)VirtualAlloc((void*)DEFAULT_HOST_MEMORY_BEGIN, PPC_MEMORY_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-
-    if (base == nullptr)
-        base = (uint8_t*)VirtualAlloc(nullptr, PPC_MEMORY_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    for (size_t i = 1; base == nullptr && i <= HOST_MEMORY_TRIES; i++)
+        base = (uint8_t*)VirtualAlloc((void*)(i * HOST_MEMORY_STEP), PPC_MEMORY_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 
     if (base == nullptr)
         return;
@@ -18,10 +19,15 @@ Memory::Memory()
     DWORD oldProtect;
     VirtualProtect(base, PPC_VIRTUAL_MEMORY_BEGIN, PAGE_NOACCESS, &oldProtect);
 #else
-    base = (uint8_t*)mmap((void*)DEFAULT_HOST_MEMORY_BEGIN, PPC_MEMORY_SIZE, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
-
-    if (base == (uint8_t*)MAP_FAILED)
-        base = (uint8_t*)mmap(nullptr, PPC_MEMORY_SIZE, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
+    for (size_t i = 1; base == nullptr && i <= HOST_MEMORY_TRIES; i++)
+    {
+        const auto wanted = (void*)(i * HOST_MEMORY_STEP);
+        const auto result = mmap(wanted, PPC_MEMORY_SIZE, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
+        if (result == wanted)
+            base = (uint8_t*)result;
+        else if (result != MAP_FAILED)
+            munmap(result, PPC_MEMORY_SIZE);
+    }
 
     if (base == nullptr)
         return;

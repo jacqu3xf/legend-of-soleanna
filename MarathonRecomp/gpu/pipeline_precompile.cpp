@@ -1,5 +1,6 @@
 #include "pipeline.h"
 #include "guest_shader.h"
+#include "remembered_pipelines.h"
 #include "render_command.h"
 #include "vertex_declaration.h"
 #include "video_internal.h"
@@ -301,16 +302,8 @@ static void PipelineTaskConsumerThread()
                 for (auto vertexElements : g_vertexDeclarationCache)
                     CreateVertexDeclarationWithoutAddRef(reinterpret_cast<D3DXBVERTEXELEMENT*>(vertexElements));
 
-                for (auto pipelineState : g_pipelineStateCache)
+                const auto prepare = [&](PipelineState pipelineState)
                 {
-                    // The hashes were reinterpret casted to pointers in the cache.
-                    pipelineState.vertexShader = GetOrCreateShader(reinterpret_cast<XXH64_hash_t>(pipelineState.vertexShader), D3DXBRTYPE_VERTEXSHADER);
-
-                    if (pipelineState.pixelShader != nullptr)
-                        pipelineState.pixelShader = GetOrCreateShader(reinterpret_cast<XXH64_hash_t>(pipelineState.pixelShader), D3DXBRTYPE_PIXELSHADER);
-
-                    pipelineState.vertexDeclaration = FindVertexDeclaration(reinterpret_cast<XXH64_hash_t>(pipelineState.vertexDeclaration));
-
                     // Zero out depth bias for Vulkan, we only store common values for D3D12.
                     if (Video::GetRenderDevice()->getCapabilities().dynamicDepthBias && g_backend != Backend::D3D12)
                     {
@@ -342,7 +335,22 @@ static void PipelineTaskConsumerThread()
                     }
 
                     createGraphicsPipeline(pipelineState, "Precompiled Pipeline");
+                };
+
+                for (auto pipelineState : g_pipelineStateCache)
+                {
+                    // The hashes were reinterpret casted to pointers in the cache.
+                    pipelineState.vertexShader = GetOrCreateShader(reinterpret_cast<XXH64_hash_t>(pipelineState.vertexShader), D3DXBRTYPE_VERTEXSHADER);
+
+                    if (pipelineState.pixelShader != nullptr)
+                        pipelineState.pixelShader = GetOrCreateShader(reinterpret_cast<XXH64_hash_t>(pipelineState.pixelShader), D3DXBRTYPE_PIXELSHADER);
+
+                    pipelineState.vertexDeclaration = FindVertexDeclaration(reinterpret_cast<XXH64_hash_t>(pipelineState.vertexDeclaration));
+
+                    prepare(pipelineState);
                 }
+
+                LoadRememberedPipelines(prepare);
 
                 type = PipelineTaskType::Null;
                 --g_pendingPipelineTaskCount;

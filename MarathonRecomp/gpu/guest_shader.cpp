@@ -279,6 +279,11 @@ static ShaderCacheEntry* FindShaderCacheEntry(XXH64_hash_t hash)
     return findResult != end && findResult->hash == hash ? findResult : nullptr;
 }
 
+bool HasShader(XXH64_hash_t hash)
+{
+    return FindShaderCacheEntry(hash) != nullptr;
+}
+
 GuestShader* GetOrCreateShader(XXH64_hash_t hash, D3DXBRTYPE resourceType) {
     auto findResult = FindShaderCacheEntry(hash);
     GuestShader* shader = nullptr;

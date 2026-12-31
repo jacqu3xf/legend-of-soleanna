@@ -6,6 +6,7 @@
 #include "imgui/imgui_common.h"
 #include "imgui/imgui_snapshot.h"
 #include "pipeline.h"
+#include "remembered_pipelines.h"
 #include "render_command.h"
 #include "render_resolution.h"
 #include "resources.h"
@@ -1672,6 +1673,45 @@ static const char *DeviceTypeName(RenderDeviceType type)
     }
 }
 
+// Logs slow frames and what they waited for, and how smooth each ten seconds were, so that players can
+// send a log when the game stutters.
+static void LogFrameTimes()
+{
+    static uint32_t s_frames, s_slowFrames, s_logged;
+    static double s_time, s_worst;
+
+    if (AppMarathonRecomp::ms_IsLoading)
+    {
+        s_frames = s_slowFrames = s_logged = 0;
+        s_time = s_worst = 0.0;
+        return;
+    }
+
+    const double frame = g_presentProfiler.value;
+    const double limit = 1.5 * 1000.0 / (Config::FPS >= FPS_MIN && Config::FPS < FPS_MAX ? std::min<double>(Config::FPS, 60.0) : 60.0);
+
+    ++s_frames;
+    s_time += frame;
+    s_worst = std::max(s_worst, frame);
+
+    if (frame > limit)
+    {
+        ++s_slowFrames;
+        if (frame > 2.0 * limit && ++s_logged <= 20)
+        {
+            LOGF("[Slow frame] {:.0f} ms: game {:.0f}, graphics card {:.0f}, waiting for it {:.0f}, waiting to show {:.0f}",
+                frame, g_cpuFrameProfiler.value.load(), g_gpuFrameProfiler.value.load(), g_frameFenceProfiler.value.load(), g_presentWaitProfiler.value.load());
+        }
+    }
+
+    if (s_time >= 10000.0)
+    {
+        LOGF("[Frames] {:.0f} per second, {} of {} slow, longest {:.0f} ms", s_frames * 1000.0 / s_time, s_slowFrames, s_frames, s_worst);
+        s_frames = s_slowFrames = s_logged = 0;
+        s_time = s_worst = 0.0;
+    }
+}
+
 static void DrawProfiler()
 {
     const auto toggleProfiler = SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_F1] != 0;
@@ -2492,6 +2532,7 @@ void Video::Present()
 
     g_cpuFrameProfiler.Resume();
     g_presentProfiler.Reset();
+    LogFrameTimes();
 }
 
 void Video::BeginCpuFrame()
@@ -3596,7 +3637,9 @@ static RenderPipeline* CreateGraphicsPipelineInRenderThread(PipelineState pipeli
     auto& pipeline = g_pipelines[hash];
     if (pipeline == nullptr)
     {
+        const auto start = std::chrono::steady_clock::now();
         pipeline = CreateGraphicsPipeline(pipelineState);
+        RememberPipeline(pipelineState, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
 
 #ifdef ASYNC_PSO_DEBUG
         if (App::s_isLoading)

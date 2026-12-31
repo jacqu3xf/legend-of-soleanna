@@ -131,6 +131,7 @@ set(MARATHON_RECOMP_GPU_CXX_SOURCES
     "gpu/surface_variant.cpp"
     "gpu/pipeline.cpp"
     "gpu/pipeline_precompile.cpp"
+    "gpu/remembered_pipelines.cpp"
     "gpu/imgui/imgui_common.cpp"
     "gpu/imgui/imgui_font_builder.cpp"
     "gpu/imgui/imgui_snapshot.cpp"
