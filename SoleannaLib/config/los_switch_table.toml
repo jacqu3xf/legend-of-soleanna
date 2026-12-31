@@ -1,0 +1,20 @@
+
+# Jump tables added by Legacy of Solaris (Physics Compatible) Patch.mlua
+[[switch]] # Contextual HUD colours
+base = 0x821A8588
+r = 6
+default = 0x821A8598
+labels = [
+    0x821A8598,
+    0x821A85A0,
+    0x821A85A8,
+]
+
+[[switch]] # Gauge drain
+base = 0x8223F184
+r = 15
+default = 0x8223F190
+labels = [
+    0x8223F190,
+    0x8223F1A0,
+]

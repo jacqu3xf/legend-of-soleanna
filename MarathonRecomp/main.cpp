@@ -262,6 +262,11 @@ int main(int argc, char *argv[])
 
     std::filesystem::path modulePath;
     bool isGameInstalled = Installer::checkGameInstall(GetGamePath(), modulePath);
+
+    // Builds with mod patches must load the matching patched executable, because
+    // the patches also change data that isn't part of the recompiled code.
+    const auto patchedModulePath = GetGamePath() / "patched" / "default.xex";
+    const bool usePatchedModule = std::filesystem::exists(patchedModulePath);
     bool runInstallerWizard = forceInstaller || forceDLCInstaller || !isGameInstalled;
     if (runInstallerWizard)
     {
@@ -280,6 +285,9 @@ int main(int argc, char *argv[])
     // ModLoader::Init();
 
     KiSystemStartup();
+
+    if (usePatchedModule)
+        modulePath = patchedModulePath;
 
     uint32_t entry = LdrLoadModule(modulePath);
 

@@ -1,0 +1,6 @@
+    # Code added or changed by Legacy of Solaris (Physics Compatible) Patch.mlua
+    { address = 0x82209208, size = 0x70 }, # Disable Sand Jump makes a branch unconditional
+    { address = 0x8223F138, size = 0xD0 }, # Rewritten gauge drain
+    { address = 0x821B56AC, size = 0x74 }, # Silver dash glow, update (entered from the state table)
+    { address = 0x824F3F3C, size = 0x18 }, # Point light fix (entered from a vtable)
+    { address = 0x821A2EB4, size = 0x3C }, # Point light fix, shared tail

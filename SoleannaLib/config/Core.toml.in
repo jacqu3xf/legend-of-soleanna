@@ -1,0 +1,47 @@
+# XenonRecomp settings for Core.xex v1.2 from Khronos Resources
+# SHA-256 5ada3e02f94c183956366c2ded0922393143d4121b159d03257a533117099943
+# Addresses come from tools/xexinfo; they are only valid for that exact file.
+[main]
+file_path = "@CORE_IN_XEX_REL@"
+out_directory_path = "@CORE_OUT_DIR_REL@"
+switch_table_file_path = "@CORE_IN_SWITCH_TABLE_REL@"
+skip_lr = false
+skip_msr = false
+ctr_as_local = false
+xer_as_local = false
+reserved_as_local = false
+cr_as_local = false
+non_argument_as_local = false
+non_volatile_as_local = false
+restgprlr_14_address = 0x880DF520
+savegprlr_14_address = 0x880DF4D0
+restfpr_14_address = 0x880E0DDC
+savefpr_14_address = 0x880E0D90
+restvmx_14_address = 0x880E0958
+savevmx_14_address = 0x880E06C0
+restvmx_64_address = 0x880E09EC
+savevmx_64_address = 0x880E0754
+
+
+
+invalid_instructions = [
+    { data = 0x00000000, size = 4 }, # Padding
+    { data = 0x880E0070, size = 8 }, # C++ frame handler
+    { data = 0x882B962C, size = 8 }, # C specific handler
+    { data = 0x880F55F0, size = 8 }, # Handler used by one function
+]
+functions = [
+    { address = 0x8809FBA0, size = 0x138 },
+    { address = 0x8809FCD8, size = 0x158 },
+    { address = 0x880A75D0, size = 0x2A08 },
+    { address = 0x880C8048, size = 0x234 },
+    { address = 0x88146AD8, size = 0x114 },
+    { address = 0x88194950, size = 0x100 },
+    { address = 0x881DC010, size = 0x70 },
+    { address = 0x8824D290, size = 0x78 },
+    { address = 0x88298F80, size = 0x68 },
+    { address = 0x88298FE8, size = 0x64 },
+    { address = 0x88299050, size = 0x5C },
+    { address = 0x882990B0, size = 0x198 },
+    { address = 0x88299248, size = 0x16C },
+]
