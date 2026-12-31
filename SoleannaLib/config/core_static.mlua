@@ -11,3 +11,9 @@ WriteVirtualBytes(0x82195AB4|"39 6B 06 80")
 WriteVirtualBytes(0x8219C994|"38 60 00 7C")
 WriteVirtualBytes(0x8221E7DC|"60 00 00 00")
 -- Left out: 0x825B1C90 and 0x825B1C9C, which belong to Core.xex's own drawing step.
+
+-- Legacy of Solaris removes the call that sets up one of the main menu's objects (0x82506D30),
+-- because it uses part of that code for its point light fix, but the game still creates the object.
+-- Its contents are then left-over memory, and the game often crashed on leaving the menu.
+-- Skip creating it: the menu treats it as missing.
+WriteVirtualBytes(0x82506D20|"38 60 00 00")

@@ -52,20 +52,24 @@ endif()
 
 add_subdirectory(${MARATHON_RECOMP_THIRDPARTY_ROOT})
 # Our changes to submodules are kept as patches, because the submodules belong to upstream.
-set(XENOS_RECOMP_PATCH "${CMAKE_SOURCE_DIR}/SoleannaLib/patches/xenosrecomp-undeclared-constants.patch")
-execute_process(
-    COMMAND git apply --reverse --check --ignore-whitespace "${XENOS_RECOMP_PATCH}"
-    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/tools/XenosRecomp"
-    RESULT_VARIABLE XENOS_RECOMP_UNPATCHED
-    ERROR_QUIET
-)
-if (XENOS_RECOMP_UNPATCHED)
+function(soleanna_patch_submodule patch folder)
     execute_process(
-        COMMAND git apply --ignore-whitespace "${XENOS_RECOMP_PATCH}"
-        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/tools/XenosRecomp"
-        COMMAND_ERROR_IS_FATAL ANY
+        COMMAND git apply --reverse --check --ignore-whitespace "${CMAKE_SOURCE_DIR}/SoleannaLib/patches/${patch}"
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/tools/${folder}"
+        RESULT_VARIABLE unpatched
+        ERROR_QUIET
     )
-endif()
+    if (unpatched)
+        execute_process(
+            COMMAND git apply --ignore-whitespace "${CMAKE_SOURCE_DIR}/SoleannaLib/patches/${patch}"
+            WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/tools/${folder}"
+            COMMAND_ERROR_IS_FATAL ANY
+        )
+    endif()
+endfunction()
+
+soleanna_patch_submodule("xenosrecomp-undeclared-constants.patch" XenosRecomp)
+soleanna_patch_submodule("xenonrecomp-blrl.patch" XenonRecomp)
 
 add_subdirectory(${MARATHON_RECOMP_TOOLS_ROOT})
 

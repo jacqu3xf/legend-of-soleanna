@@ -185,6 +185,34 @@ PPC_FUNC(sub_82195500)
     {
         static uint32_t s_frame{};
 
+        // Moves the player, "frame x y z; ...", such as to the goal of a stage. Each part is for the next
+        // player that appears, and the frame counts from when it did.
+        static const char* s_warp = std::getenv("SOLEANNA_TEST_WARP");
+        static const void* s_warpPlayer{};
+        static uint32_t s_warpFrame{};
+        static bool s_warped{};
+        uint32_t warpFrame{};
+        float x{}, y{}, z{};
+
+        if (s_warpPlayer != pPlayer)
+        {
+            s_warpPlayer = pPlayer;
+            s_warpFrame = 0;
+            s_warped = false;
+            LOGN("[Player] appeared");
+        }
+
+        if (const auto pPosture = pPlayer->m_spPostureControl.get(); pPosture && !s_warped && s_warp && sscanf(s_warp, "%u %f %f %f", &warpFrame, &x, &y, &z) == 4 && s_warpFrame++ >= warpFrame)
+        {
+            LOGFN("[Player] moved to {} {} {}", x, y, z);
+            pPosture->m_Position.X = x;
+            pPosture->m_Position.Y = y;
+            pPosture->m_Position.Z = z;
+            s_warped = true;
+            s_warp = strchr(s_warp, ';');
+            s_warp = s_warp ? s_warp + 1 : nullptr;
+        }
+
         if (const auto pPosture = pPlayer->m_spPostureControl.get(); pPosture && s_frame++ % 6 == 0)
         {
             LOGFN("[Player] frame {} position {:.0f} {:.0f} {:.0f} speed {:.0f} {:.0f}", s_frame - 1, pPosture->m_Position.X.get(), pPosture->m_Position.Y.get(),

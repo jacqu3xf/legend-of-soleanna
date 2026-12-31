@@ -1,0 +1,19 @@
+diff --git a/XenonRecomp/recompiler.cpp b/XenonRecomp/recompiler.cpp
+index fe55dd0..8b750ac 100644
+--- a/XenonRecomp/recompiler.cpp
++++ b/XenonRecomp/recompiler.cpp
+@@ -712,7 +712,13 @@ bool Recompiler::Recompile(
+         break;
+ 
+     case PPC_INST_BLRL:
+-        println("__builtin_debugtrap();");
++        // The target is read before the return address replaces it.
++        println("\t{{");
++        println("\t\tconst uint32_t target = uint32_t(ctx.lr);");
++        println("\t\tctx.lr = 0x{:X};", base + 4);
++        println("\t\tPPC_CALL_INDIRECT_FUNC(target);");
++        println("\t}}");
++        csrState = CSRState::Unknown;
+         break;
+ 
+     case PPC_INST_BLT:

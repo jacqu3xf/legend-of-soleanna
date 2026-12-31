@@ -5,6 +5,7 @@
 
 #ifdef _WIN32
 #include <cpu/ppc_context.h>
+#include <kernel/memory.h>
 #include <dbghelp.h>
 #include <io.h>
 #include <os/process.h>
@@ -20,12 +21,30 @@ static LONG WINAPI ReportCrash(EXCEPTION_POINTERS* info)
     fprintf(stderr, "Crash 0x%08lX at %p", record->ExceptionCode, record->ExceptionAddress);
 
     if (record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record->NumberParameters >= 2)
-        fprintf(stderr, " accessing %p", (void*)record->ExceptionInformation[1]);
+    {
+        const auto address = record->ExceptionInformation[1];
+        fprintf(stderr, " accessing %p", (void*)address);
+
+        if (address - uintptr_t(g_memory.base) < PPC_MEMORY_SIZE)
+            fprintf(stderr, " (game address %08X)", uint32_t(address - uintptr_t(g_memory.base)));
+    }
 
     if (auto ctx = GetPPCContext())
     {
         fprintf(stderr, "\nlr %08X ctr %08X r1 %08X r3 %08X r4 %08X r5 %08X r11 %08X",
             uint32_t(ctx->lr), ctx->ctr.u32, ctx->r1.u32, ctx->r3.u32, ctx->r4.u32, ctx->r5.u32, ctx->r11.u32);
+
+        // The memory r4 points to. For crashes in the heap functions this is the block and its header.
+        const uint32_t begin = (ctx->r4.u32 & ~15u) - 0x40;
+        if (begin >= PPC_VIRTUAL_MEMORY_BEGIN && begin < PPC_VIRTUAL_MEMORY_END - 0x100)
+        {
+            for (uint32_t i = 0; i < 0x100; i += 4)
+            {
+                if (i % 16 == 0)
+                    fprintf(stderr, "\n  %08X:", begin + i);
+                fprintf(stderr, " %08X", __builtin_bswap32(*(uint32_t*)(g_memory.base + begin + i)));
+            }
+        }
     }
 
     fprintf(stderr, "\n");
@@ -64,10 +83,10 @@ static LONG WINAPI ReportCrash(EXCEPTION_POINTERS* info)
 
 void OpenLogFile()
 {
-    // Tests redirect the output themselves. When started by double-clicking there is nowhere to
-    // print to, so keep a log for each session in the "logs" folder next to the game.
+    // Tests redirect the output to a file themselves. Otherwise keep a log for each session in the
+    // "logs" folder next to the game, also if a launcher passed on a pipe or NUL as the output.
     const auto output = GetStdHandle(STD_OUTPUT_HANDLE);
-    if (output && output != INVALID_HANDLE_VALUE && GetFileType(output) != FILE_TYPE_UNKNOWN)
+    if (output && output != INVALID_HANDLE_VALUE && GetFileType(output) == FILE_TYPE_DISK)
         return;
 
     wchar_t path[MAX_PATH]{};

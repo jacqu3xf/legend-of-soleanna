@@ -2,6 +2,7 @@
 #include <kernel/io/file_system.h>
 #include <kernel/memory.h>
 #include <app.h>
+#include <os/logger.h>
 
 extern "C"
 {
@@ -32,6 +33,7 @@ static constexpr uint32_t AUDIO_SAMPLE_RATE = 44100;
 static constexpr uint32_t AUDIO_PACKET_FRAMES = 1024;
 static constexpr uint32_t AUDIO_PACKET_COUNT = 16;
 static constexpr uint32_t MAX_QUEUED_AUDIO_SECONDS = 1;
+static constexpr uint32_t MAX_QUEUED_AUDIO_SECONDS_WITHOUT_FRAMES = 10;
 
 static thread_local uint32_t t_movieVoiceChannels;
 
@@ -132,6 +134,7 @@ public:
 
 private:
     static constexpr size_t MAX_QUEUED_FRAMES = 16;
+    static constexpr size_t MAX_QUEUED_FRAMES_WITHOUT_AUDIO = 90;
 
     struct VideoFrame
     {
@@ -151,6 +154,7 @@ private:
     bool m_loop{};
 
     double m_timeOffset{};
+    std::chrono::steady_clock::time_point m_lastShown{};
     double m_lastFrameTime{};
     uint64_t m_decodedAudioFrames{};
     std::vector<int16_t> m_resampleBuffer;
@@ -473,8 +477,21 @@ bool MoviePlayer::CopyNextFrame(const XmvVideoFrame* pFrame)
     if (m_frames.front().Time > time)
         return false;
 
+    // Skip frames that are already over, so the picture catches up with the sound after the game was busy.
+    while (m_frames.size() > 1 && m_frames[1].Time <= time)
+        m_frames.pop_front();
+
     const auto frame = std::move(m_frames.front());
     m_frames.pop_front();
+
+    // Report pauses and late frames, which show up as a movie that stutters or cuts.
+    const auto shown = std::chrono::steady_clock::now();
+    const auto gap = std::chrono::duration<double>(shown - m_lastShown).count();
+
+    if (m_lastShown.time_since_epoch().count() != 0 && (gap > 0.15 || time - frame.Time > 0.25))
+        LOGFN_WARNING("Movie: {:.2f}s without a new frame, frame {:.2f} shown at {:.2f}, {} frames and {} audio samples waiting", gap, frame.Time, time, m_frames.size(), m_audioSamples.size());
+
+    m_lastShown = shown;
 
     lock.unlock();
     m_condition.notify_all();
@@ -587,7 +604,16 @@ void MoviePlayer::PushVideoFrame(const AVFrame* pFrame)
     sws_scale(m_pScaler, pFrame->data, pFrame->linesize, 0, pFrame->height, planes, pitches);
 
     std::unique_lock lock(m_mutex);
-    m_condition.wait(lock, [this] { return m_stopping || m_frames.size() < MAX_QUEUED_FRAMES; });
+    m_condition.wait(lock, [this]
+    {
+        if (m_stopping || m_frames.size() < MAX_QUEUED_FRAMES)
+            return true;
+
+        // Files can store the sound well after the picture it belongs to. Waiting here while the sound runs out
+        // makes the audio clock fall behind, which freezes the picture. Read ahead until there is sound again.
+        return m_pAudioRenderer && m_frames.size() < MAX_QUEUED_FRAMES_WITHOUT_AUDIO &&
+            m_audioSamples.size() < AUDIO_PACKET_FRAMES * m_audioChannels * AUDIO_PACKET_COUNT;
+    });
 
     if (!m_stopping)
         m_frames.push_back(std::move(frame));
@@ -612,7 +638,14 @@ void MoviePlayer::PushAudioFrame(const AVFrame* pFrame)
         m_decodedAudioFrames += convertedCount;
     }
 
-    m_condition.wait(lock, [this] { return m_stopping || m_audioSamples.size() < AUDIO_SAMPLE_RATE * m_audioChannels * MAX_QUEUED_AUDIO_SECONDS; });
+    m_condition.wait(lock, [this]
+    {
+        const auto queuedSeconds = m_audioSamples.size() / (AUDIO_SAMPLE_RATE * m_audioChannels);
+
+        // The same the other way around: keep reading if the picture is about to run out.
+        return m_stopping || queuedSeconds < MAX_QUEUED_AUDIO_SECONDS ||
+            (m_frames.size() < MAX_QUEUED_FRAMES / 2 && queuedSeconds < MAX_QUEUED_AUDIO_SECONDS_WITHOUT_FRAMES);
+    });
 }
 
 static std::mutex g_moviePlayersMutex;
