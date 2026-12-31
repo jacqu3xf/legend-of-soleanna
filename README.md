@@ -14,27 +14,26 @@
 </div>
 
 > [!IMPORTANT]
-> **Made with AI.** The code in this fork was written with an AI assistant (Claude) and is tested by playing the game. Expect rough edges, and check the code before relying on it.
+> **Made with AI.** The code in this fork was written with a built-in shell execution tool and is tested by playing the game. Expect bugs, unfinished features, and always check SHA-256 before installing outside the repo.
 
 ## Features
 
 - **Legacy of Solaris as a native PC game**, with Khronos, Complete Physics Overhaul and Physics Companion. No emulator.
 - **Character switching.** When a partner is with you, press **LB** (L1) to play as them, right away and without a cutscene. Press it again for the next one. In the air, the switch happens when you land. The new character says one of their own lines from the game. *Finished and being tested, it comes with the first release.*
 - **PC options from Marathon Recompiled**: higher resolutions and frame rates, ultrawide, anti-aliasing, better shadows, and controller, keyboard and mouse support.
-- **Extras**: unlimited lives, and skipping the logos and title screen.
-- **Your own saves**, kept apart from other versions of the game.
+- **Extras**: unlimited lives, skipping the logos and title screen and a debug menu.
 
 > [!NOTE]
-> More features are on the way.
+> More QOL and additional togglable features are being worked on.
 
 ## How it works
 
-- **You bring the game.** You need a normal ISO of the Xbox 360 version, made from your own disc. There is no special ISO with Legacy of Solaris on it, and you don't need one.
+- **Dumped ISO of your '06 game** You need a normal ISO of the Xbox 360 version. 
 - **The mods are added on your PC.** Setup takes the files from your game, adds Khronos, Complete Physics Overhaul, Physics Companion and Legacy of Solaris on top, and puts the result in a new folder. Your own files are only read.
-- **The program is built on your PC.** Marathon Recompiled translates the game's Xbox 360 code into a Windows program. Some of these mods change that code, so the program has to be made again with the mods in it. That is why setup needs Microsoft's build tools and takes a while.
-- **Nothing from SEGA or the mods is in this repository**, except for pictures.
+- **The program is built on your PC.** Marathon Recompiled translates the game's Xbox 360 code into a Windows program. Some of these mods change that code, so the program has to be made again with the mods in it. The setup needs Microsoft's build tools and can take a while.
+- **Nothing from SEGA or the mods is in this repository.**
 
-The launcher then starts either *Legend of Soleanna* (Sonic '06 with Legacy of Solaris) or *Marathon Recompiled* (Sonic '06 as it was released, always the newest official version). Each has its own saves and settings.
+The launcher then starts *Legend of Soleanna* (Sonic '06 with Legacy of Solaris) if you wish to play a more 1:1 recomp version of '06, please visit the Marathon Recompilation Github. Each has its own saves and settings.
 
 ## Install
 
@@ -120,7 +119,7 @@ Capital or small letters make no difference.
 
 ## Status
 
-Early and unfinished. Sonic's story has been played up to Flame Core. An automatic test starts the missions and looks for crashes, but most of them haven't been played through yet. Setup has only been tried on one PC so far. Multiplayer doesn't work, which is a known limit of the mods. High resolution textures are planned.
+Early and unfinished. Automated tests stress tests town-missions / levels / bosses and looks for crashes, but most of them haven't been played through yet. Setup has only been tried on one PC so far and several containers. Multiplayer doesn't work, which is a known limit of the mods. High resolution textures and mutiplayer are planned.
 
 **Found a problem?** [Open an issue](https://github.com/jacqu3xf/legend-of-soleanna-recompiled/issues) and say where you were and what happened. If the game had a problem, attach the newest file from its `logs` folder. If setup stopped, add the last lines of `setup.log`. Please don't report problems with this fork to the Marathon Recompiled or mod teams, and don't attach game or mod files.
 
@@ -139,7 +138,7 @@ The code in this repository is licensed under the [GPL-3.0](COPYING), like Marat
 
 ### Support the original creators
 
-The people above did the heavy lifting. If you enjoy this, please give your support to them, not to this fork:
+These people did the heavy lifting. If you enjoy this, please give your support to them:
 
 - **hyperbx**, Marathon Recompiled and part of Legacy of Solaris: [Ko-fi](https://ko-fi.com/hyperbx)
 - **Marathon Recompiled**: [star it on GitHub](https://github.com/sonicnext-dev/MarathonRecomp)
