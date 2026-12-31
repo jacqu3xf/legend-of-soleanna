@@ -47,7 +47,7 @@ $option = { param($name, $value) "-D$name=$($value -replace '\\', '/')" }
 Run 'Preparing the build' { cmake --preset x64-Clang-RelWithDebInfo -B $build (& $option SOLEANNA_PATCH_SCRIPTS ($scripts -join ';')) (& $option SOLEANNA_SHADER_ARC "$files\xenon\archives\shader.arc") (& $option SOLEANNA_CORE_XEX $core.FullName) }
 
 Step 'Merging the mods'
-Run 'Building the merge tool' { cmake --build $build --target modmerge --parallel $Jobs }
+Run 'Building the merge tool' { cmake --build $build --target modmerge u8extract --parallel $Jobs }
 Run 'Merging the mods' { & "$build\tools\modmerge\modmerge.exe" $Game $files @($order | ForEach-Object { $found[$_] }) }
 foreach ($folder in 'common', 'media') { if (Test-Path -LiteralPath "$($core.DirectoryName)\$folder") { Copy-Item -LiteralPath "$($core.DirectoryName)\$folder" $files -Recurse -Force } }
 $movie = 'xenon\sound\title_loop_GBn.wmv'
@@ -61,7 +61,10 @@ Copy-Item "$build\MarathonRecomp\MarathonRecomp.exe", "$build\MarathonRecomp\Mar
 Copy-Item "$build\MarathonRecomp\D3D12" $Out -Recurse -Force
 Copy-Item "$build\MarathonRecompLib\patched\default.xex", "$build\SoleannaLib\patched\Core.xex" "$Out\patched" -Force
 if (-not (Test-Path "$Out\portable.txt")) { New-Item -ItemType File "$Out\portable.txt" | Out-Null }
+New-Item -ItemType Directory -Force "$Out\tools" | Out-Null
+Copy-Item "$build\tools\modmerge\modmerge.exe", "$build\tools\u8extract\u8extract.exe" "$Out\tools" -Force
+& "$root\launcher\build.ps1" -Out "$Out\Legend of Soleanna.exe"
 foreach ($link in @{ Path = "$Out\game"; Target = $Game }, @{ Path = "$Out\dlc"; Target = "$(Split-Path $Game)\dlc" }) {
     if (-not (Test-Path -LiteralPath $link.Path) -and (Test-Path -LiteralPath $link.Target)) { New-Item -ItemType Junction -Path $link.Path -Target $link.Target | Out-Null }
 }
-Write-Host "`nDone. Start $Out\MarathonRecomp.exe" -ForegroundColor Green
+Write-Host "`nDone. Start $Out\Legend of Soleanna.exe" -ForegroundColor Green

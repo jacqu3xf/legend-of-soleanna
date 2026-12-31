@@ -48,11 +48,11 @@ cd legend-of-soleanna-recompiled
 powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Game "D:\Sonic06\game" -Mods "D:\Sonic06\mods"
 ```
 
-The first build takes a while. When it's done, start `Play\MarathonRecomp.exe`. Keep your `game` folder where it is, because the finished game uses it.
+The first build takes a while. When it's done, start `Play\Legend of Soleanna.exe`, the launcher. Keep your `game` folder where it is, because the finished game uses it.
 
 ## Status
 
-Early and unfinished. Sonic's story has been played up to Flame Core. An automatic test starts the missions and looks for crashes, but most of them haven't been played through yet. Multiplayer doesn't work, which is a known limit of the mods. A launcher with selectable gameplay options and high resolution textures is planned.
+Early and unfinished. Sonic's story has been played up to Flame Core. An automatic test starts the missions and looks for crashes, but most of them haven't been played through yet. Multiplayer doesn't work, which is a known limit of the mods. High resolution textures are planned.
 
 **Found a problem?** [Open an issue](https://github.com/jacqu3xf/legend-of-soleanna-recompiled/issues), say where you were and what happened, and attach the newest file from `Play\logs`. Please don't report problems with this fork to the Marathon Recompiled or mod teams, and don't attach game or mod files.
 
