@@ -33,9 +33,12 @@ Extract all of these into one folder, such as `D:\Sonic06\mods`:
 | [Khronos](https://gamebanana.com/mods/616041) and its Khronos Resources download | GordinRamsay |
 | [Complete Physics Overhaul](https://gamebanana.com/mods/616044) | GordinRamsay |
 | [Physics Companion](https://gamebanana.com/mods/616042) | GordinRamsay |
-| Legacy of Solaris, *Physics Compatible* version | JotaroPowered and Lost Legacy Team |
+| [Legacy of Solaris](https://github.com/lost-legacy-team/LoS-Mod_Files_X) (choose *Code*, then *Download ZIP*) | JotaroPowered and Lost Legacy Team |
 
 **4. Build it**
+
+> [!NOTE]
+> The setup script is new and has only been tried on one PC so far. If it stops with an error, please [open an issue](https://github.com/jacqu3xf/legend-of-soleanna-recompiled/issues).
 
 Open PowerShell and run these, with your own folders in the last line:
 
@@ -49,14 +52,14 @@ The first build takes a while. When it's done, start `Play\MarathonRecomp.exe`. 
 
 ## Status
 
-Early and unfinished. Sonic's story has been played up to Dusty Desert, and many side missions are untested. A launcher with selectable gameplay options and high resolution textures is planned.
+Early and unfinished. Sonic's story has been played up to Dusty Desert, and many side missions are untested. Multiplayer doesn't work, which is a known limit of the mods. A launcher with selectable gameplay options and high resolution textures is planned.
 
 **Found a problem?** [Open an issue](https://github.com/jacqu3xf/legend-of-soleanna-recompiled/issues), say where you were and what happened, and attach the newest file from `Play\logs`. Please don't report problems with this fork to the Marathon Recompiled or mod teams, and don't attach game or mod files.
 
 ## Credits
 
 - [Marathon Recompiled](https://github.com/sonicnext-dev/MarathonRecomp) and [its contributors](https://github.com/sonicnext-dev/MarathonRecomp#credits), who made the PC port this is built on
-- JotaroPowered and Lost Legacy Team for Legacy of Solaris
+- JotaroPowered, Lost Legacy Team and [all contributors](https://github.com/lost-legacy-team/LoS-Mod_Files_X#contributors) for Legacy of Solaris
 - GordinRamsay for Khronos, Complete Physics Overhaul and Physics Companion
 - SEGA and Sonic Team for the original game
 

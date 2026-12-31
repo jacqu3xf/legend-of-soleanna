@@ -5,14 +5,16 @@
 # -Game  the game folder: the one with default.xex, xenon and win32 in it. It is only read.
 # -Mods  a folder with the extracted mods in it. Their folder names don't matter.
 # -Out   where to put the finished game (default: a "Play" folder next to this script).
-param([Parameter(Mandatory)][string]$Game, [Parameter(Mandatory)][string]$Mods, [string]$Out = "$PSScriptRoot\Play", [int]$Jobs = [Math]::Max(1, [Environment]::ProcessorCount - 2))
+param([Parameter(Mandatory)][string]$Game, [Parameter(Mandatory)][string]$Mods, [string]$Out, [int]$Jobs = [Math]::Max(1, [Environment]::ProcessorCount - 2))
 $ErrorActionPreference = 'Stop'
-$root = $PSScriptRoot; $build = "$root\out\build\soleanna"
+# Not a default value above: Windows PowerShell does not always know the script's folder there yet.
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path; if (-not $Out) { $Out = "$root\Play" }; $build = "$root\out\build\soleanna"
 function Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
 function Run($what, [scriptblock]$command) { $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & $command | Out-Host; $code = $LASTEXITCODE; $ErrorActionPreference = $old; if ($code) { throw "$what failed (code $code). See the messages above." } }
 
 Step 'Checking your files'
 $Game = (Resolve-Path -LiteralPath $Game).Path; $Mods = (Resolve-Path -LiteralPath $Mods).Path
+$Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 foreach ($file in 'default.xex', 'xenon\archives\shader.arc', 'xenon\archives\shader_lt.arc') {
     if (-not (Test-Path -LiteralPath "$Game\$file")) { throw "Not a complete game folder, '$file' is missing: $Game" }
 }
@@ -56,6 +58,7 @@ Run 'Building the game' { cmake --build $build --target MarathonRecomp --paralle
 
 Step 'Putting it together'
 Copy-Item "$build\MarathonRecomp\MarathonRecomp.exe", "$build\MarathonRecomp\MarathonRecomp.pdb", "$build\MarathonRecomp\dxcompiler.dll", "$build\MarathonRecomp\dxil.dll" $Out -Force
+Copy-Item "$build\MarathonRecomp\D3D12" $Out -Recurse -Force
 Copy-Item "$build\MarathonRecompLib\patched\default.xex", "$build\SoleannaLib\patched\Core.xex" "$Out\patched" -Force
 if (-not (Test-Path "$Out\portable.txt")) { New-Item -ItemType File "$Out\portable.txt" | Out-Null }
 foreach ($link in @{ Path = "$Out\game"; Target = $Game }, @{ Path = "$Out\dlc"; Target = "$(Split-Path $Game)\dlc" }) {
