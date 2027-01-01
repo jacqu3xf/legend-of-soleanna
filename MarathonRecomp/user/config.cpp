@@ -2,6 +2,7 @@
 #include <hid/hid.h>
 #include <os/logger.h>
 #include <ui/game_window.h>
+#include <ui/debug_menu.h>
 #include <ui/options_menu.h>
 #include <user/paths.h>
 #include <app.h>
@@ -875,6 +876,9 @@ void Config::Save()
 {
     LOGN("Saving configuration...");
 
+    // Cheats of the debug menu are only for now.
+    DebugMenu::SwapTemporarySettings();
+
     auto userPath = GetUserPath();
 
     if (!std::filesystem::exists(userPath))
@@ -912,6 +916,8 @@ void Config::Save()
     {
         LOGN_ERROR("Failed to write configuration.");
     }
+
+    DebugMenu::SwapTemporarySettings();
 }
 
 EControllerIcons Config::GetPreferredControllerIcons(uint32_t in_userId)

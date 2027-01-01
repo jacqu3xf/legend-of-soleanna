@@ -5,6 +5,7 @@
 #include <kernel/memory.h>
 #include <shader/shader_cache.h>
 #include <user/config.h>
+#include <game_library.h>
 
 #include "gpu/shader/shaders.h"
 
@@ -24,13 +25,13 @@ void LoadEmbeddedResources()
     switch (g_backend)
     {
     case Backend::VULKAN:
-        g_shaderCache = std::make_unique<uint8_t[]>(g_spirvCacheDecompressedSize);
-        ZSTD_decompress(g_shaderCache.get(), g_spirvCacheDecompressedSize, g_compressedSpirvCache, g_spirvCacheCompressedSize);
+        g_shaderCache = std::make_unique<uint8_t[]>(*GetGameLibrary().pSpirvSize);
+        ZSTD_decompress(g_shaderCache.get(), *GetGameLibrary().pSpirvSize, GetGameLibrary().pSpirv, *GetGameLibrary().pSpirvCompressedSize);
         break;
 #if defined(MARATHON_RECOMP_D3D12)
     case Backend::D3D12:
-        g_shaderCache = std::make_unique<uint8_t[]>(g_dxilCacheDecompressedSize);
-        ZSTD_decompress(g_shaderCache.get(), g_dxilCacheDecompressedSize, g_compressedDxilCache, g_dxilCacheCompressedSize);
+        g_shaderCache = std::make_unique<uint8_t[]>(*GetGameLibrary().pDxilSize);
+        ZSTD_decompress(g_shaderCache.get(), *GetGameLibrary().pDxilSize, GetGameLibrary().pDxil, *GetGameLibrary().pDxilCompressedSize);
         break;
 #elif defined(MARATHON_RECOMP_METAL)
     case Backend::METAL:
@@ -270,8 +271,9 @@ RenderShader* GetOrLinkShader(GuestShader* guestShader, uint32_t specConstants, 
 
 static ShaderCacheEntry* FindShaderCacheEntry(XXH64_hash_t hash)
 {
-    auto end = g_shaderCacheEntries + g_shaderCacheEntryCount;
-    auto findResult = std::lower_bound(g_shaderCacheEntries, end, hash, [](const ShaderCacheEntry& lhs, XXH64_hash_t rhs)
+    const auto pShaders = GetGameLibrary().pShaders;
+    auto end = pShaders + *GetGameLibrary().pShaderCount;
+    auto findResult = std::lower_bound(pShaders, end, hash, [](const ShaderCacheEntry& lhs, XXH64_hash_t rhs)
         {
             return lhs.hash < rhs;
         });

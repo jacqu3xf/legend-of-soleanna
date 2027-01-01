@@ -15,7 +15,9 @@
 #include "core_hooks.h"
 #include "crash_report.h"
 
-extern PPCFuncMapping CorePPCFuncMappings[];
+#include <game_library.h>
+
+static PPCFuncMapping* const CorePPCFuncMappings = GetGameLibrary().pCoreMappings;
 
 namespace
 {

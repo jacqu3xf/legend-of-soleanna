@@ -10,6 +10,9 @@
 #include <os/logger.h>
 #include <patches/audio_patches.h>
 #include <patches/patches.h>
+#include <patches/object_patches.h>
+#include <ui/debug_menu.h>
+#include <ui/level_select.h>
 #include <ui/game_window.h>
 #include <user/config.h>
 #include <user/paths.h>
@@ -131,6 +134,7 @@ PPC_FUNC(sub_8262A568)
     memset(pApp, 0, sizeof(AppMarathonRecomp));
 
     Sonicteam::Globals::Init();
+    InitObjectPatches();
     Registry::Save();
 
     struct RenderConfig
@@ -207,6 +211,7 @@ void App_Run_PreUpdate(PPCRegister& r31)
     Video::BeginCpuFrame();
 
     pApp->Update();
+    DebugMenu::Update();
 }
 
 void App_Run_PostUpdate(PPCRegister& r31)
@@ -274,6 +279,14 @@ void App_Run_PostUpdate(PPCRegister& r31)
 PPC_FUNC_IMPL(__imp__sub_825B1198);
 PPC_FUNC(sub_825B1198)
 {
+    // Stages from the debug menu must not change the story. The game gets told that it worked.
+    if (LevelSelect::s_isSession)
+    {
+        LOGN("[Level select] Not saving");
+        ctx.r3.u32 = 1;
+        return;
+    }
+
     const auto pApp = reinterpret_cast<AppMarathonRecomp*>(base + ctx.r3.u32);
 
     pApp->ms_IsSaving = true;

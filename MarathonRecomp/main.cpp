@@ -165,7 +165,7 @@ void init()
         printf("[*] CPU does not support the AVX instruction set.\n");
 
 #ifdef _WIN32
-        MessageBoxA(nullptr, "Your CPU does not meet the minimum system requirements.", "Marathon Recompiled", MB_ICONERROR);
+        MessageBoxA(nullptr, "Your CPU does not meet the minimum system requirements.", "Legend of Soleanna Recompiled", MB_ICONERROR);
 #endif
 
         std::_Exit(1);
@@ -173,10 +173,55 @@ void init()
 }
 #endif
 
+#ifdef _WIN32
+// --add-dlc <folder> <where to>: unpacks all DLC in a folder without showing anything, for the launcher.
+static int AddDLC()
+{
+    int count{};
+    const auto pArguments = CommandLineToArgvW(GetCommandLineW(), &count);
+
+    if (count < 4)
+        return 2;
+
+    Journal journal;
+    Installer::Sources sources;
+    Installer::Input input;
+    std::set<DLC> found;
+
+    for (auto& [path, dlc] : Installer::findDLC(pArguments[2]))
+    {
+        if (found.insert(dlc).second)
+            input.dlcSources.push_back(path);
+    }
+
+    if (input.dlcSources.empty())
+    {
+        puts("No episodes of Sonic the Hedgehog (2006) were found in that folder.");
+        return 3;
+    }
+
+    if (!Installer::parseSources(input, journal, sources) || !Installer::install(sources, pArguments[3], false, journal, std::chrono::seconds(0), []() { return true; }))
+    {
+        Installer::rollback(journal);
+        puts(journal.lastErrorMessage.c_str());
+        return 4;
+    }
+
+    return 0;
+}
+#endif
+
 int main(int argc, char *argv[])
 {
 #ifdef _WIN32
     timeBeginPeriod(1);
+
+    if (argc > 1 && strcmp(argv[1], "--add-dlc") == 0)
+    {
+        const auto result = AddDLC();
+        fflush(stdout);
+        std::_Exit(result);
+    }
 #endif
 
     os::process::CheckConsole();

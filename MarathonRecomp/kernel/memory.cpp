@@ -1,6 +1,7 @@
 #include <stdafx.h>
 #include "memory.h"
 #include "xdm.h"
+#include <game_library.h>
 
 // The lower half of the address has to be zero: the game crashes at startup with any other one. Something
 // else can be at the first address already, as Windows places things at random, so try the next ones.
@@ -34,6 +35,8 @@ Memory::Memory()
 
     mprotect(base, PPC_VIRTUAL_MEMORY_BEGIN, PROT_NONE);
 #endif
+
+    const auto PPCFuncMappings = GetGameLibrary().pMappings;
 
     for (size_t i = 0; PPCFuncMappings[i].guest != 0; i++)
     {

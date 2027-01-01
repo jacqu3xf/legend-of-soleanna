@@ -32,7 +32,7 @@ static const std::string DecryptedGameExecutableFile = "default.bin";
 static const std::string DLCValidationFile = "download.arc";
 static const std::string ISOExtension = ".iso";
 
-static constexpr int DLCSearchMaxDepth = 4;
+static constexpr int DLCSearchMaxDepth = 10; // Downloads can be nested deeply, such as in a copy of the console's own folders.
 static constexpr uint32_t DLCSearchMaxEntries = 4096;
 
 static std::string fromU8(const std::u8string &str)

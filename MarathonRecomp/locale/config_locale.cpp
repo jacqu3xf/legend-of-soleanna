@@ -928,6 +928,16 @@ CONFIG_DEFINE_LOCALE(BootDirectlyToDevTitle)
     { ELanguage::English, { "Boot Directly to Dev Title", "Boots the game directly to the dev title screen." } }
 };
 
+CONFIG_DEFINE_LOCALE(DebugMenu)
+{
+    { ELanguage::English, { "Debug Menu", "Press F5, or both sticks at once, for cheats that work while you play." } }
+};
+
+CONFIG_DEFINE_LOCALE(LevelSelect)
+{
+    { ELanguage::English, { "Level Select", "Press F6 to start any stage with any character." } }
+};
+
 CONFIG_DEFINE_LOCALE(ControllableBoundAttack)
 {
     { ELanguage::English, { "Controllable Bound Attack", "Allows Sonic to move whilst performing the Bound Attack." } }

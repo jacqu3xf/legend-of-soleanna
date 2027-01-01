@@ -38,21 +38,7 @@ cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object { 
 $env:PATH = "$vs\VC\Tools\Llvm\x64\bin;$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;$env:PATH"
 $env:VCPKG_ROOT = "$root\thirdparty\vcpkg"; $env:VCPKG_DISABLE_METRICS = '1'
 Set-Location -LiteralPath $root
-# The launcher's copy may have been stopped in the middle. Remove libraries that were only partly downloaded and put the others back in order.
-$repair = @(if ($env:SOLEANNA_LAUNCHER) { '--force' })
-if ($repair -and (Test-Path "$root\.git\modules")) {
-    foreach ($objects in Get-ChildItem "$root\.git\modules" -Recurse -Directory -Filter objects | Sort-Object { $_.FullName.Length }) {
-        $module = $objects.Parent.FullName
-        if (-not (Test-Path -LiteralPath $module)) { continue }
-        cmd /c "git --git-dir=`"$module`" rev-parse --verify --quiet HEAD^^{commit} >nul 2>nul"
-        if ($LASTEXITCODE -eq 0) { continue }
-        $library = "$root\" + $module.Substring("$root\.git\modules\".Length).Replace('\modules\', '\')
-        Write-Host "Downloading again: $library"
-        Remove-Item -LiteralPath $module -Recurse -Force
-        if (Test-Path -LiteralPath $library) { Get-ChildItem -LiteralPath $library -Force | Remove-Item -Recurse -Force }
-    }
-}
-Run 'Downloading the libraries' { git submodule update --init --recursive @repair }
+Run 'Downloading the libraries' { git submodule update --init --recursive }
 
 $private = "$root\MarathonRecompLib\private"; New-Item -ItemType Directory -Force $private, "$Out\patched\files" | Out-Null
 Copy-Item -LiteralPath "$Game\default.xex", "$Game\xenon\archives\shader.arc", "$Game\xenon\archives\shader_lt.arc" $private -Force
@@ -78,9 +64,7 @@ Copy-Item "$build\MarathonRecomp\MarathonRecomp.exe", "$build\MarathonRecomp\Mar
 Copy-Item "$build\MarathonRecomp\D3D12" $Out -Recurse -Force
 Copy-Item "$build\MarathonRecompLib\patched\default.xex", "$build\SoleannaLib\patched\Core.xex" "$Out\patched" -Force
 if (-not (Test-Path "$Out\portable.txt")) { New-Item -ItemType File "$Out\portable.txt" | Out-Null }
-# The launcher starts this script itself when it sets things up, and is already there then.
-if (-not $env:SOLEANNA_LAUNCHER) { & "$root\launcher\build.ps1" -Out "$Out\Legend of Soleanna.exe" }
 foreach ($link in @{ Path = "$Out\game"; Target = $Game }, @{ Path = "$Out\dlc"; Target = "$(Split-Path $Game)\dlc" }) {
     if (-not (Test-Path -LiteralPath $link.Path) -and (Test-Path -LiteralPath $link.Target)) { New-Item -ItemType Junction -Path $link.Path -Target $link.Target | Out-Null }
 }
-Write-Host "`nDone. Start $Out\Legend of Soleanna.exe" -ForegroundColor Green
+Write-Host "`nDone. Start $Out\MarathonRecomp.exe" -ForegroundColor Green

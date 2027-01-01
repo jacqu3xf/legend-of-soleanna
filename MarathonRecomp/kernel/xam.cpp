@@ -5,6 +5,7 @@
 #include <kernel/xam.h>
 #include <kernel/xdm.h>
 #include <hid/hid.h>
+#include <ui/debug_menu.h>
 #include <os/logger.h>
 #include <ranges>
 #include <stdafx.h>
@@ -288,6 +289,8 @@ uint32_t XamInputGetState(uint32_t userIndex, uint32_t flags, XAMINPUT_STATE* st
     memset(state, 0, sizeof(XAMINPUT_STATE));
 
     HID::GetState(userIndex, state);
+
+    DebugMenu::FilterInput(state->Gamepad);
 
     ByteSwapInplace(state->Gamepad.wButtons);
     ByteSwapInplace(state->Gamepad.sThumbLX);

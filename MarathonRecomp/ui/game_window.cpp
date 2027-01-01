@@ -249,7 +249,7 @@ void GameWindow::Init(const char* sdlVideoDriver)
     if (!IsPositionValid())
         GameWindow::ResetDimensions();
 
-    s_pWindow = SDL_CreateWindow("Marathon Recompiled", s_width, s_height, GetWindowFlags());
+    s_pWindow = SDL_CreateWindow("Legend of Soleanna Recompiled", s_width, s_height, GetWindowFlags());
     SDL_SetWindowPosition(s_pWindow, s_x, s_y);
 
     OnWindowDisplayChanged();
@@ -390,7 +390,7 @@ const char* GameWindow::GetTitle()
     if (Config::UseOfficialTitleOnTitleBar)
         return "SONIC THE HEDGEHOG";
 
-    return "Marathon Recompiled";
+    return "Legend of Soleanna Recompiled";
 }
 
 void GameWindow::SetTitle(const char* title)

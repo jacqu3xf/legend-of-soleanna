@@ -1,4 +1,5 @@
 #include <api/Marathon.h>
+#include <ui/level_select.h>
 #include <ui/message_window.h>
 #include <user/achievement_manager.h>
 #include <user/config.h>
@@ -49,6 +50,9 @@ PPC_FUNC(sub_8238CB18)
     // Attempt to load achievement data on save read.
     if (ctx.r4.u32 == Sonicteam::SaveDataTaskXENON::Operation_ReadSaveData)
     {
+        // Everything is as saved again.
+        LevelSelect::s_isSession = false;
+
         if (!AchievementManager::LoadBinary())
         {
             // This condition will always be met if the achievement data is corrupted (!= IOError),
@@ -62,7 +66,7 @@ PPC_FUNC(sub_8238CB18)
     }
 
     // Attempt to save achievement data on save write.
-    if (ctx.r4.u32 == Sonicteam::SaveDataTaskXENON::Operation_WriteSaveData)
+    if (ctx.r4.u32 == Sonicteam::SaveDataTaskXENON::Operation_WriteSaveData && !LevelSelect::s_isSession)
     {
         // This condition will be met if the achievement data failed to save (any error status),
         // and as long as "Continue without saving." has not been chosen on save in this session.

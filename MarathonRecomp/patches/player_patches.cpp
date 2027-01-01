@@ -4,6 +4,7 @@
 #include <hid/hid.h>
 #include <os/logger.h>
 #include <user/config.h>
+#include <patches/partner_swap.h>
 #include <app.h>
 
 void OnRegisterPlayerActor(PPCRegister& r25)
@@ -193,7 +194,7 @@ bool ControllableTornadoAttack()
 PPC_FUNC_IMPL(__imp__sub_821A1B20);
 PPC_FUNC(sub_821A1B20)
 {
-    if (Config::DisableAmigoChangeCutscenes)
+    if (Config::DisableAmigoChangeCutscenes || PartnerSwap::IsRecent())
         reinterpret_cast<Sonicteam::Player::State::CommonAmigo*>(base + ctx.r3.u32)->m_Time = 0.0f;
 
     __imp__sub_821A1B20(ctx, base);
@@ -201,7 +202,7 @@ PPC_FUNC(sub_821A1B20)
 
 bool DisableAmigoChangeCutscenes()
 {
-    return Config::DisableAmigoChangeCutscenes;
+    return Config::DisableAmigoChangeCutscenes || PartnerSwap::IsRecent();
 }
 
 PPC_FUNC_IMPL(__imp__sub_821B6B20); // Sonicteam::Player::State::ShadowHoming<1>::Update

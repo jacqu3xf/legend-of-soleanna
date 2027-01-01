@@ -32,6 +32,8 @@
 #include <ui/achievement_overlay.h>
 #include <ui/black_bar.h>
 #include <ui/button_window.h>
+#include <ui/debug_menu.h>
+#include <ui/level_select.h>
 #include <ui/fader.h>
 #include <ui/game_window.h>
 #include <ui/imgui_utils.h>
@@ -2035,6 +2037,8 @@ static void DrawImGui()
     UpdateImGuiUtils();
     AchievementMenu::Draw();
     OptionsMenu::Draw();
+    LevelSelect::Draw();
+    DebugMenu::Draw();
     InstallerWizard::Draw();
     ButtonWindow::Draw();
     MessageWindow::Draw();

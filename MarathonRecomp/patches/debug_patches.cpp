@@ -2,6 +2,8 @@
 #include <hid/hid.h>
 #include <os/locale.h>
 #include <patches/aspect_ratio_patches.h>
+#include <patches/partner_swap.h>
+#include <ui/debug_menu.h>
 #include <ui/imgui_utils.h>
 #include <user/config.h>
 #include <app.h>
@@ -68,6 +70,28 @@ void StageSelectMode_SetMultiplayerGameMode(PPCRegister& r3)
         return;
     }
 
+
+#ifdef SOLEANNA_CORE
+    // Without a mission, the mods' scripts crash. Give the stage one that starts there.
+    static constexpr std::pair<std::string_view, const char*> s_missions[] =
+    {
+#include "debug_stages.inc"
+    };
+
+    if (const std::string stage = pStageSelectMode->m_pSelectedStageMap->m_Name.c_str(); stage.find(':') == std::string::npos)
+    {
+        for (const auto& [name, pMission] : s_missions)
+        {
+            if (name != stage)
+                continue;
+
+            const auto start = fmt::format("{}:scripts/mission/{}.lua", stage, pMission);
+            LOGFN("Starting {}", start);
+            pStageSelectMode->m_pSelectedStageMap->m_Name = start.c_str();
+            break;
+        }
+    }
+#endif
     const auto selectedStageParams = std::string_view(pStageSelectMode->m_pSelectedStageMap->m_Name.c_str());
     const auto delimiterPos = selectedStageParams.find(':');
 
@@ -222,6 +246,9 @@ PPC_FUNC(sub_82195500)
 
     if (pPlayer->m_IsPlayer && pInputManager)
     {
+        PartnerSwap::Update(pPlayer, pInputManager->PadState);
+        DebugMenu::BeforePlayerUpdate(pPlayer, pInputManager->PadState, ctx.f1.f64);
+
         if (Config::EnableDebugMode)
         {
             switch (pPlayer->m_SetupModuleIndexPostfix)
@@ -278,6 +305,9 @@ PPC_FUNC(sub_82195500)
     }
 
     __imp__sub_82195500(ctx, base);
+
+    if (pPlayer->m_IsPlayer)
+        DebugMenu::AfterPlayerUpdate(pPlayer);
 }
 
 // Add missing SetupModuleDebug to table.

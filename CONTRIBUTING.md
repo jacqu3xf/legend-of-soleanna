@@ -1,6 +1,6 @@
 # Contributing
 
-Playing the game and [reporting what goes wrong](https://github.com/jacqu3xf/legend-of-soleanna-recompiled/issues) is the most useful help. Fixes are welcome as pull requests too.
+Playing the game and [reporting what goes wrong](https://github.com/jacqu3xf/legend-of-soleanna/issues) is the most useful help. Fixes are welcome as pull requests too.
 
 - Never upload files from the game or the mods, or anything built from them.
 - Say what you tested, and where in the game.

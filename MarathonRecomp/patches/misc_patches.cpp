@@ -1,12 +1,14 @@
 #include <api/Marathon.h>
 #include <hid/hid.h>
 #include <user/config.h>
+#include <ui/level_select.h>
 #include <user/achievement_manager.h>
 #include <app.h>
 
 void UnlockAchievement(PPCRegister& id)
 {
-    AchievementManager::Unlock(id.u32);
+    if (!LevelSelect::s_isSession)
+        AchievementManager::Unlock(id.u32);
 }
 
 void SetLifeBarAnimation(PPCRegister& r3, PPCRegister& r4, PPCRegister& r5, PPCRegister& r31)

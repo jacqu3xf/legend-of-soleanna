@@ -166,9 +166,11 @@ set(MARATHON_RECOMP_PATCHES_CXX_SOURCES
     "patches/lua_patches.cpp"
     "patches/MainMenuTask_patches.cpp"
     "patches/misc_patches.cpp"
+    "patches/object_patches.cpp"
     "patches/movie_patches.cpp"
     "patches/pause_listener.cpp"
     "patches/pause_patches.cpp"
+    "patches/partner_swap.cpp"
     "patches/player_patches.cpp"
     "patches/SaveDataTask_patches.cpp"
     "patches/text_patches.cpp"
@@ -183,6 +185,8 @@ set(MARATHON_RECOMP_UI_CXX_SOURCES
     "ui/black_bar.cpp"
     "ui/button_window.cpp"
     "ui/common_menu.cpp"
+    "ui/debug_menu.cpp"
+    "ui/level_select.cpp"
     "ui/fader.cpp"
     "ui/game_window.cpp"
     "ui/imgui_utils.cpp"
@@ -442,7 +446,6 @@ target_link_libraries(MarathonRecomp PRIVATE
     SDL3::SDL3-static
     SDL3_mixer::SDL3_mixer
     tomlplusplus::tomlplusplus
-    MarathonRecompLib
     xxHash::xxhash
     CURL::libcurl
     plume
@@ -450,14 +453,20 @@ target_link_libraries(MarathonRecomp PRIVATE
 
 target_link_libraries(MarathonRecomp PRIVATE ffmpeg)
 
+# The game code, either inside the program or as a library of its own (see SoleannaLib/split).
+add_library(SoleannaInside STATIC "${CMAKE_SOURCE_DIR}/SoleannaLib/split/game_inside.cpp")
+target_link_libraries(SoleannaInside PUBLIC MarathonRecompLib)
+target_include_directories(SoleannaInside PRIVATE "${MARATHON_RECOMP_TOOLS_ROOT}/XenonRecomp/thirdparty/simde")
+target_link_libraries(MarathonRecomp PRIVATE SoleannaInside)
+
 if (TARGET SoleannaLib)
+    target_link_libraries(SoleannaInside PUBLIC SoleannaLib)
     target_sources(MarathonRecomp PRIVATE
         "${CMAKE_SOURCE_DIR}/SoleannaLib/core/core_hooks.cpp"
         "${CMAKE_SOURCE_DIR}/SoleannaLib/core/core_kernel.cpp"
         "${CMAKE_SOURCE_DIR}/SoleannaLib/core/core_loader.cpp"
         "${CMAKE_SOURCE_DIR}/SoleannaLib/core/crash_report.cpp"
     )
-    target_link_libraries(MarathonRecomp PRIVATE SoleannaLib)
     if (WIN32)
         target_link_libraries(MarathonRecomp PRIVATE dbghelp)
     endif()
@@ -465,6 +474,7 @@ endif()
 
 target_include_directories(MarathonRecomp PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
+    "${CMAKE_SOURCE_DIR}/SoleannaLib/split"
     "${CMAKE_CURRENT_SOURCE_DIR}/api"
     ${GENERATED_SOURCE_PATH}
     ${MARATHON_RECOMP_THIRDPARTY_INCLUDES}
@@ -635,3 +645,26 @@ BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/sounds/des
 BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/sounds/move.ogg" DEST_FILE "${RESOURCES_OUTPUT_PATH}/sounds/move.ogg" ARRAY_NAME "g_move")
 BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/sounds/main_deside.ogg" DEST_FILE "${RESOURCES_OUTPUT_PATH}/sounds/main_deside.ogg" ARRAY_NAME "g_main_deside")
 BIN2C(TARGET_OBJ MarathonRecomp SOURCE_FILE "${RESOURCES_SOURCE_PATH}/sounds/cannot_deside.ogg" DEST_FILE "${RESOURCES_OUTPUT_PATH}/sounds/cannot_deside.ogg" ARRAY_NAME "g_cannot_deside")
+
+
+# The program for the launcher's package: the same, but the game code is a library that is made on the user's PC.
+if (WIN32 AND TARGET SoleannaLib)
+    set(SOLEANNA_BRIDGE "${CMAKE_BINARY_DIR}/SoleannaLib/bridge")
+    set(SOLEANNA_SPLIT "${CMAKE_SOURCE_DIR}/SoleannaLib/split")
+    add_custom_command(
+        OUTPUT "${SOLEANNA_BRIDGE}/program_bridge.cpp" "${SOLEANNA_BRIDGE}/game_bridge.cpp" "${SOLEANNA_BRIDGE}/bridge_version.txt"
+        COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File "${SOLEANNA_SPLIT}/make_bridge.ps1" -Out "${SOLEANNA_BRIDGE}"
+        DEPENDS "${SOLEANNA_SPLIT}/make_bridge.ps1" "${SOLEANNA_SPLIT}/from_program.txt" "${SOLEANNA_SPLIT}/from_game.txt"
+        VERBATIM
+    )
+    add_executable(SoleannaPlay EXCLUDE_FROM_ALL $<TARGET_OBJECTS:MarathonRecomp> "${SOLEANNA_SPLIT}/program_side.cpp" "${SOLEANNA_BRIDGE}/program_bridge.cpp")
+    set_source_files_properties("${SOLEANNA_SPLIT}/program_side.cpp" "${SOLEANNA_BRIDGE}/program_bridge.cpp" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    get_target_property(SOLEANNA_LIBRARIES MarathonRecomp LINK_LIBRARIES)
+    list(REMOVE_ITEM SOLEANNA_LIBRARIES SoleannaInside)
+    target_link_libraries(SoleannaPlay PRIVATE ${SOLEANNA_LIBRARIES})
+    target_include_directories(SoleannaPlay PRIVATE $<TARGET_PROPERTY:MarathonRecompLib,INTERFACE_INCLUDE_DIRECTORIES> "${MARATHON_RECOMP_TOOLS_ROOT}/XenonRecomp/thirdparty/simde")
+    get_target_property(SOLEANNA_LINK_OPTIONS MarathonRecomp LINK_OPTIONS)
+    if (SOLEANNA_LINK_OPTIONS)
+        target_link_options(SoleannaPlay PRIVATE ${SOLEANNA_LINK_OPTIONS})
+    endif()
+endif()

@@ -49,6 +49,28 @@ static LONG WINAPI ReportCrash(EXCEPTION_POINTERS* info)
 
     fprintf(stderr, "\n");
 
+    // The functions of the game that led here. Every stack frame starts with the address of the one before it,
+    // and the return address is saved below that.
+    if (auto ctx = GetPPCContext())
+    {
+        fprintf(stderr, "game calls:");
+
+        const auto isStack = [](uint32_t address) { return address >= PPC_VIRTUAL_MEMORY_BEGIN && address < PPC_MEMORY_SIZE - 16 && address % 4 == 0; };
+
+        for (uint32_t i = 0, frame = ctx->r1.u32; i < 24 && isStack(frame); i++)
+        {
+            const auto previous = __builtin_bswap32(*(uint32_t*)(g_memory.base + frame));
+
+            if (previous <= frame || !isStack(previous))
+                break;
+
+            fprintf(stderr, " %08X", __builtin_bswap32(*(uint32_t*)(g_memory.base + previous - 8)));
+            frame = previous;
+        }
+
+        fprintf(stderr, "\n");
+    }
+
     SymSetOptions(SYMOPT_UNDNAME | SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS);
     SymInitialize(process, nullptr, TRUE);
 
