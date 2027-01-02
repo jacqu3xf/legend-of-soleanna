@@ -19,7 +19,7 @@
 ## Features
 
 - **Legacy of Solaris as a native PC game**, with Khronos, Complete Physics Overhaul and Physics Companion. No emulator.
-- **Character switching.** When a partner is with you, press **LB** (L1) to play as them, right away and without a cutscene. Press it again for the next one. In the air, the switch happens when you land. The new character says one of their own lines from the game.
+- **Character switching.** When a partner is with you, press **LB** (L1) to play as them. Press it again for the next one. In the air, the switch happens when you land. The new character says one of their own lines from the game.
 - **Coloured UI.** The display and the action gauge take the colours of the character you play.
 - **PC options from Marathon Recompiled**: higher resolutions and frame rates, ultrawide, anti-aliasing, better shadows, and controller, keyboard and mouse support.
 - **Debug menu** (F5, or both sticks at once): a small menu at the side that works while you play. Cheats, no clip, model swap with guests and super forms, enemies and partners to spawn, a free camera and animations.
@@ -80,21 +80,7 @@ The episodes (DLC) are optional: the whole story, all characters, Legacy of Sola
 
 All of them have [checksums](#checksums-sha-256) below, so you can see if you have the tested versions.
 
-### Build it yourself
-
-Install [Git](https://git-scm.com/) and [Visual Studio 2022](https://visualstudio.microsoft.com/downloads/) with *Desktop development with C++*, *C++ Clang Compiler for Windows* and *C++ CMake tools for Windows*. Extract all mods into one folder, open PowerShell and run these, with your own folders in the last line:
-
-```powershell
-git clone https://github.com/jacqu3xf/legend-of-soleanna.git
-cd legend-of-soleanna
-powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Game "D:\Sonic06\game" -Mods "D:\Sonic06\mods"
-```
-
-When it's done, start `Play\MarathonRecomp.exe`. Keep your `game` folder where it is, because the finished game uses it.
-
 ## Checksums (SHA-256)
-
-A checksum is a file's fingerprint: if it's the same, the file is the same, down to the last byte. These are the files this project was made and tested with. You still have to bring them yourself.
 
 **Your game**
 
@@ -133,7 +119,7 @@ Capital or small letters make no difference.
 
 ## Status
 
-This is a beta. Automated tests start every stage, town mission and boss and look for crashes, but most of them haven't been played through yet. Setup has only been tried on one PC so far and several containers. Multiplayer doesn't work, which is a known limit of the mods. High resolution textures and multiplayer are planned.
+This is a beta. Automated tests start every stage, town mission and boss and look for crashes, but most of them haven't been played through yet. Setup has only been tried on several PCs so far and several containers. High resolution textures and multiplayer are planned.
 
 **Found a problem?** [Open an issue](https://github.com/jacqu3xf/legend-of-soleanna/issues) and say where you were and what happened. If the game had a problem, attach the newest file from the `logs` folder next to the game. If the installation stopped, add the last lines of `install.log`. Please don't report problems with this fork to the Marathon Recompiled or mod teams, and don't attach game or mod files.
 
@@ -146,12 +132,6 @@ This is a beta. Automated tests start every stage, town mission and boss and loo
 - SEGA and Sonic Team for the original game
 - **SlickTVO**, creator of Legend of Soleanna Recompiled
 
-Not affiliated with or endorsed by any of them. If you made one of these mods and have a question or an objection, please open an issue.
-
-### License
-
-The code in this repository is licensed under the [GPL-3.0](COPYING), like Marathon Recompiled. Neither covers the game, its characters or the mods.
-
 ### Support the original creators
 
 These people did the heavy lifting. If you enjoy this, please give your support to them:
@@ -160,3 +140,9 @@ These people did the heavy lifting. If you enjoy this, please give your support 
 - **Marathon Recompiled**: [star it on GitHub](https://github.com/sonicnext-dev/MarathonRecomp)
 - **JotaroPowered and Lost Legacy Team**: [star Legacy of Solaris on GitHub](https://github.com/lost-legacy-team/LoS-Mod_Files_X)
 - **GordinRamsay**: [like and thank them on GameBanana](https://gamebanana.com/members/1885816)
+
+Not affiliated with or endorsed by any of them. If you made one of these mods and have a question or an objection, please open an issue.
+
+### License
+
+The code in this repository is licensed under the [GPL-3.0](COPYING), like Marathon Recompiled. Neither covers the game, its characters or the mods.
