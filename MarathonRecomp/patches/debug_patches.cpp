@@ -2,7 +2,11 @@
 #include <hid/hid.h>
 #include <os/locale.h>
 #include <patches/aspect_ratio_patches.h>
+#include <patches/hud_colours.h>
 #include <patches/partner_swap.h>
+#include <ui/episode_groups.h>
+#include <ui/level_select.h>
+#include <patches/playground.h>
 #include <ui/debug_menu.h>
 #include <ui/imgui_utils.h>
 #include <user/config.h>
@@ -136,6 +140,21 @@ void StageSelectMode_SetMultiplayerGameMode(PPCRegister& r3)
 
 void StageSelectMode_SetMultiplayerContext(PPCRegister& r3, PPCRegister& r4)
 {
+    // The game counts everybody who starts in a stage, even the rivals of the boss battles, and makes it a match for that many players.
+    if (LevelSelect::s_isSession)
+    {
+        const auto pGame = reinterpret_cast<Sonicteam::GameImp*>(g_memory.Translate(r3.u32));
+
+        if (const auto pDoc = reinterpret_cast<Sonicteam::DocMarathonState*>(pGame->m_pDoc.get()); pDoc && pDoc->m_spGameRuleContext)
+        {
+            pDoc->m_spGameRuleContext->m_GameMode = Sonicteam::GameRule::Context::GameMode_None;
+            pDoc->m_spGameRuleContext->m_PlayerCount = 1;
+        }
+
+        r4.u32 = 1;
+        return;
+    }
+
     if (!g_isStageSelectMultiplayer)
         return;
 
@@ -204,6 +223,24 @@ PPC_FUNC(sub_82195500)
     const auto pPlayer = reinterpret_cast<Sonicteam::Player::Object*>(base + ctx.r3.u32);
     const auto pInputManager = pPlayer->GetInputManager();
 
+    if (pPlayer->m_IsPlayer)
+    {
+        EpisodeGroups::s_face = -1;
+        HudColours::SetCharacter(Playground::IsGuest(pPlayer) ? "sonic" : pPlayer->m_Name.c_str());
+    }
+
+    if (const auto pPosture = pPlayer->m_spPostureControl.get(); pPosture && pPlayer->m_IsPlayer)
+    {
+        float x = pPosture->m_Position.X, y = pPosture->m_Position.Y, z = pPosture->m_Position.Z;
+
+        if (LevelSelect::GetStart(x, y, z))
+        {
+            pPosture->m_Position.X = x;
+            pPosture->m_Position.Y = y;
+            pPosture->m_Position.Z = z;
+        }
+    }
+
     // Automated tests can log the player's movement.
     if (static const bool s_logMovement = std::getenv("SOLEANNA_TEST_INPUT") && *std::getenv("SOLEANNA_TEST_INPUT"); s_logMovement && pPlayer->m_IsPlayer)
     {
@@ -237,10 +274,11 @@ PPC_FUNC(sub_82195500)
             s_warp = s_warp ? s_warp + 1 : nullptr;
         }
 
-        if (const auto pPosture = pPlayer->m_spPostureControl.get(); pPosture && s_frame++ % 6 == 0)
+        if (const auto pPosture = pPlayer->m_spPostureControl.get(); pPosture && s_frame++ % 15 == 0)
         {
-            LOGFN("[Player] frame {} position {:.0f} {:.0f} {:.0f} speed {:.0f} {:.0f}", s_frame - 1, pPosture->m_Position.X.get(), pPosture->m_Position.Y.get(),
-                pPosture->m_Position.Z.get(), pPosture->m_ForwardSpeed.get(), pPosture->m_VerticalSpeed.get());
+            LOGFN("[Player] {} {} position {:.0f} {:.0f} {:.0f} speed {:.0f} {:.0f} state {} animation {:X} stick {:.1f} {:.1f}", s_frame - 1, pPlayer->m_Name.c_str(), pPosture->m_Position.X.get(), pPosture->m_Position.Y.get(),
+                pPosture->m_Position.Z.get(), pPosture->m_ForwardSpeed.get(), pPosture->m_VerticalSpeed.get(), pPlayer->GetStateMachine<Sonicteam::Player::State::Machine2>() ? pPlayer->GetStateMachine<Sonicteam::Player::State::Machine2>()->m_StateID.get() : 0, pPlayer->GetAnimationID(),
+                pInputManager ? pInputManager->PadState.LeftStickX.get() : 9.0f, pInputManager ? pInputManager->PadState.LeftStickY.get() : 9.0f);
         }
     }
 
@@ -284,30 +322,16 @@ PPC_FUNC(sub_82195500)
                 }
             }
         }
-
-        // Toggle demo camera on right stick press.
-        if (Config::RestoreDemoCameraMode && pInputManager->PadState.IsPressed(Sonicteam::SoX::Input::PadButton_RightStick))
-        {
-            const auto pCameraman = pPlayer->GetCameraman();
-
-            if (const auto pCameraMode = pCameraman->m_spCameraModeManager->m_spCameraMode.get())
-            {
-                guest_stack_var<Sonicteam::Message::Camera::Cameraman::MsgSetDemoCameraMode> msgSetDemoCameraMode;
-                msgSetDemoCameraMode->PadID = pInputManager->ID;
-                msgSetDemoCameraMode->TargetActorID = pPlayer->m_ActorID;
-                msgSetDemoCameraMode->Enabled = pCameraMode->m_pVftable.ptr != 0x82002004;
-
-                LOGFN("Demo Camera: {}", msgSetDemoCameraMode->Enabled ? "Enabled" : "Disabled");
-
-                pCameraman->ProcessMessage(msgSetDemoCameraMode.get());
-            }
-        }
     }
+
+    const auto deltaTime = ctx.f1.f64 * pPlayer->m_DeltaTime;
 
     __imp__sub_82195500(ctx, base);
 
     if (pPlayer->m_IsPlayer)
         DebugMenu::AfterPlayerUpdate(pPlayer);
+    else
+        Playground::AfterPartnerUpdate(pPlayer, deltaTime);
 }
 
 // Add missing SetupModuleDebug to table.

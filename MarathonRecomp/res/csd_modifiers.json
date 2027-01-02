@@ -416,6 +416,8 @@
         "sprite/maindisplay/custom_gem":       { "Flags": ["CSD_ALIGN_BOTTOM", "CSD_ALIGN_RIGHT"] },
         "sprite/maindisplay/custom_level":     { "Flags": ["CSD_ALIGN_BOTTOM", "CSD_ALIGN_RIGHT"] },
         
+        "sprite/main_menu/main_menu_cursor3": { "Flags": ["CSD_MENU_CURSOR"] },
+        "sprite/main_menu/main_menu_cursor2": { "Flags": ["CSD_MENU_CURSOR"] },
         "sprite/main_menu/savedate/savedata/Null_1074/sita3":          { "Flags": ["CSD_EXTEND_RIGHT"] },
         "sprite/main_menu/savedate/savedata/Null_1074/sita5":          { "Flags": ["CSD_EXTEND_RIGHT"] },
         "sprite/main_menu/savedate/savedata/Null_1074/sita8":          { "Flags": ["CSD_EXTEND_RIGHT"] },

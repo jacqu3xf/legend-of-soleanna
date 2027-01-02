@@ -18,6 +18,8 @@ public:
     static void BeforePlayerUpdate(Sonicteam::Player::Object* pPlayer, const Sonicteam::SoX::Input::PadState& rPadState, double deltaTime);
     static void AfterPlayerUpdate(Sonicteam::Player::Object* pPlayer);
 
+    static bool IsNoClip();
+
     // Cheats are only for now, so the settings file gets the values from before.
     static void SwapTemporarySettings();
 };

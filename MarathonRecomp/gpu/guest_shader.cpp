@@ -22,6 +22,10 @@ std::unique_ptr<GuestShader> g_conditionalSurveyPSShader;
 
 void LoadEmbeddedResources()
 {
+    // The installer runs before the game's shaders have been converted.
+    if (!IsGameLibraryReady())
+        return;
+
     switch (g_backend)
     {
     case Backend::VULKAN:

@@ -1,4 +1,6 @@
 #include "camera_patches.h"
+#include <patches/game_room_patches.h>
+#include <patches/playground.h>
 #include <api/Marathon.h>
 #include <hid/peripheral/gamepad.h>
 #include <hid/peripheral/keyboard.h>
@@ -31,6 +33,9 @@ void CameraPatches::Init()
 
 void CameraImp_SetFOV(PPCRegister& f1)
 {
+    if (Playground::s_fov != 100)
+        f1.f64 = std::min(f1.f64 * Playground::s_fov / 100.0, 2.8);
+
     if (g_aspectRatio >= WIDE_ASPECT_RATIO)
         return;
 
@@ -286,6 +291,8 @@ PPC_FUNC(sub_82192218)
     const auto pSonicCamera = reinterpret_cast<SonicCameraEx*>(base + ctx.r3.u32);
 
     __imp__sub_82192218(ctx, base);
+
+    GameRoomPatches::OnCameraLoaded(pSonicCamera);
 
     pSonicCamera->ConfigureMouse();
 }

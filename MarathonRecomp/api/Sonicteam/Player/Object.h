@@ -4,6 +4,7 @@
 #include <boost/shared_ptr.hpp>
 #include <Sonicteam/Camera/Cameraman.h>
 #include <Sonicteam/Combo/AttackManager.h>
+#include <Sonicteam/Player/State/ICommonContext.h>
 #include <Sonicteam/Player/State/Machine2.h>
 #include <Sonicteam/Player/Gravity.h>
 #include <Sonicteam/Player/IGauge.h>
@@ -97,6 +98,15 @@ namespace Sonicteam::Player
         MARATHON_INSERT_PADDING(0x108);
         SoX::RefSharedPointer<Combo::AttackManager> m_spAttackManager;
         MARATHON_INSERT_PADDING(0x04);
+        // What the character is doing. A new one has no state yet.
+        uint32_t GetAnimationID() const
+        {
+            const auto pStateMachine = GetStateMachine<Sonicteam::Player::State::Machine2>();
+            const auto pStateMachineContext = pStateMachine ? pStateMachine->GetContext<Sonicteam::Player::State::ICommonContext>() : nullptr;
+
+            return pStateMachineContext ? pStateMachineContext->m_AnimationID.get() : ~0u;
+        }
+
 
         PlayerType GetPlayerType() const
         {

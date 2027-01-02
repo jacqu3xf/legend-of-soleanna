@@ -2,6 +2,7 @@
 #include <apu/embedded_player.h>
 #include <kernel/function.h>
 #include <app.h>
+#include <os/logger.h>
 
 void Game_PlaySound(const char* in_pName)
 {
@@ -33,6 +34,11 @@ void Game_PlaySound(const char* in_pSoundBankName, const char* in_pSoundName)
         return;
 
     const auto sound = pAudioPlayer->FindSound(soundBankId, in_pSoundName);
+
+    static const bool s_isLogged = std::getenv("SOLEANNA_TEST_SCRIPTS") != nullptr;
+
+    if (s_isLogged)
+        LOGFN("[Sound] {} {} (found by {:08X})", in_pSoundBankName, in_pSoundName, pAudioPlayer->m_pVftable->fpFindSound.get());
 
     if (sound.ID == -1)
         return;

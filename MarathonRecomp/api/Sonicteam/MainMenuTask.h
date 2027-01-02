@@ -51,7 +51,9 @@ namespace Sonicteam
         SoX::RefSharedPointer<MainMenuExpositionTask> m_spMainMenuExpositionTask;
         be<uint32_t> m_MainMenuSelectedIndex;
         be<uint32_t> m_SinglePlayerSelectedIndex;
-        MARATHON_INSERT_PADDING(0x14);
+        MARATHON_INSERT_PADDING(0x08);
+        be<uint32_t> m_ExtrasSelectedIndex;
+        MARATHON_INSERT_PADDING(0x08);
         be<uint32_t> m_FieldBC;
         MARATHON_INSERT_PADDING(0x60);
         be<uint32_t> m_GoldMedalEpisodeIndex;
@@ -74,6 +76,7 @@ namespace Sonicteam
     MARATHON_ASSERT_OFFSETOF(MainMenuTask, m_spMainMenuExpositionTask, 0x9C);
     MARATHON_ASSERT_OFFSETOF(MainMenuTask, m_MainMenuSelectedIndex, 0xA0);
     MARATHON_ASSERT_OFFSETOF(MainMenuTask, m_SinglePlayerSelectedIndex, 0xA4);
+    MARATHON_ASSERT_OFFSETOF(MainMenuTask, m_ExtrasSelectedIndex, 0xB0);
     MARATHON_ASSERT_OFFSETOF(MainMenuTask, m_FieldBC, 0xBC);
     MARATHON_ASSERT_OFFSETOF(MainMenuTask, m_GoldMedalEpisodeIndex, 0x120);
     MARATHON_ASSERT_OFFSETOF(MainMenuTask, m_GoldMedalScrollIndex, 0x128);

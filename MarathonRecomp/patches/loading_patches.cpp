@@ -1,8 +1,11 @@
 #include "loading_patches.h"
 #include <api/Marathon.h>
+#include <patches/script_patches.h>
+#include <patches/playground.h>
 #include <os/logger.h>
 #include <user/config.h>
 #include <app.h>
+#include "../../SoleannaLib/core/crash_report.h"
 
 Sonicteam::LoadingTask* GetLoadingTask(PPCRegister& r31)
 {
@@ -14,6 +17,7 @@ Sonicteam::LoadingTask* GetLoadingTask(PPCRegister& r31)
 void DocMarathon_SetLoading_StartThread(PPCRegister& r31)
 {
     AppMarathonRecomp::ms_IsLoading = true;
+    WatchLoading(true);
 
     const auto pLoadingTask = GetLoadingTask(r31);
 
@@ -62,6 +66,7 @@ void DocMarathon_SetLoading_JoinThread_Prefix(PPCRegister& r31)
 void DocMarathon_SetLoading_JoinThread_Postfix()
 {
     AppMarathonRecomp::ms_IsLoading = false;
+    WatchLoading(false);
 }
 
 bool RestoreLoadingTransition(PPCRegister& r30)
@@ -87,6 +92,24 @@ PPC_FUNC_IMPL(__imp__sub_82582648);
 PPC_FUNC(sub_82582648)
 {
     const auto pPath = reinterpret_cast<stdx::string*>(base + ctx.r5.u32);
+
+    WatchLoadingProgress();
+
+    if (std::string name = pPath ? pPath->c_str() : "", file = name; pPath && Playground::RedirectFile(name, file))
+    {
+        // The name that the game remembers, and the file that it reads.
+        static auto s_pName = new (Guest_New(sizeof(stdx::string))) stdx::string();
+        static auto s_pFile = new (Guest_New(sizeof(stdx::string))) stdx::string();
+
+        LOGFN("[Playground] {} comes from {}", name, file);
+        *s_pName = name.c_str();
+        *s_pFile = file.c_str();
+        ctx.r5.u32 = g_memory.MapVirtual(s_pName);
+        ctx.r6.u32 = g_memory.MapVirtual(s_pFile);
+    }
+
+    if (const std::string_view path = pPath ? pPath->c_str() : ""; path.starts_with("scripts/mission/") && path.ends_with("/mission.lua"))
+        ScriptPatches::s_lastMission = path.substr(16, path.size() - 16 - 12);
 
     if (pPath && !pPath->empty())
         LOGFN_UTILITY("Loading file: {}", pPath->c_str());

@@ -928,21 +928,6 @@ CONFIG_DEFINE_LOCALE(BootDirectlyToDevTitle)
     { ELanguage::English, { "Boot Directly to Dev Title", "Boots the game directly to the dev title screen." } }
 };
 
-CONFIG_DEFINE_LOCALE(DebugMenu)
-{
-    { ELanguage::English, { "Debug Menu", "Press F5, or both sticks at once, for cheats that work while you play." } }
-};
-
-CONFIG_DEFINE_LOCALE(LevelSelect)
-{
-    { ELanguage::English, { "Level Select", "Press F6 to start any stage with any character." } }
-};
-
-CONFIG_DEFINE_LOCALE(ControllableBoundAttack)
-{
-    { ELanguage::English, { "Controllable Bound Attack", "Allows Sonic to move whilst performing the Bound Attack." } }
-};
-
 CONFIG_DEFINE_LOCALE(ControllableHammerAttack)
 {
     { ELanguage::English, { "Controllable Hammer Attack", "Allows Amy to move whilst performing the Hammer Attack." } }
@@ -968,11 +953,6 @@ CONFIG_DEFINE_LOCALE(ControllablePsychoShock)
     { ELanguage::English, { "Controllable Psycho Shock", "Allows Silver to move whilst performing Psycho Shock." } }
 };
 
-CONFIG_DEFINE_LOCALE(ControllableSpinKick)
-{
-    { ELanguage::English, { "Controllable Spin Kick", "Allows the player to move whilst performing the Spin Kick." } }
-};
-
 CONFIG_DEFINE_LOCALE(ControllableTeleportDash)
 {
     { ELanguage::English, { "Controllable Teleport Dash", "Allows Silver to move whilst performing Teleport Dash." } }
@@ -981,11 +961,6 @@ CONFIG_DEFINE_LOCALE(ControllableTeleportDash)
 CONFIG_DEFINE_LOCALE(ControllableTornadoAttack)
 {
     { ELanguage::English, { "Controllable Tornado Attack", "Allows Sonic to move whilst performing the Tornado attack." } }
-};
-
-CONFIG_DEFINE_LOCALE(DisableAmigoChangeCutscenes)
-{
-    { ELanguage::English, { "Disable Amigo Change Cutscenes", "Disables the cutscenes when changing to different characters." } }
 };
 
 CONFIG_DEFINE_LOCALE(DisableChaosAttack)
@@ -1006,11 +981,6 @@ CONFIG_DEFINE_LOCALE(DisableClimbFromJump)
 CONFIG_DEFINE_LOCALE(DisableKingdomValleyMist)
 {
     { ELanguage::English, { "Disable Kingdom Valley Mist", "Disables the mist effect on screen in Kingdom Valley's super speed section." } }
-};
-
-CONFIG_DEFINE_LOCALE(DisableLives)
-{
-    { ELanguage::English, { "Disable Lives", "Disables the life counter and hides the display." } }
 };
 
 CONFIG_DEFINE_LOCALE(DisableLowResolutionFont)
@@ -1051,11 +1021,6 @@ CONFIG_DEFINE_LOCALE(DisableSuperSwitchDelay)
 CONFIG_DEFINE_LOCALE(DisableTitleInputDelay)
 {
     { ELanguage::English, { "Disable Title Input Delay", "Disables the input delay for the title screen prompts." } }
-};
-
-CONFIG_DEFINE_LOCALE(E3ChainJumpSpeed)
-{
-    { ELanguage::English, { "E3 Chain Jump Speed", "Removes the chain jump delay and increases the jump speed to be more akin to the E3 demo." } }
 };
 
 CONFIG_DEFINE_LOCALE(E3CheckpointBehavior)
@@ -1103,56 +1068,6 @@ CONFIG_DEFINE_LOCALE(IncreasedHeatKnuckleRange)
     { ELanguage::English, { "Increased Heat Knuckle Range", "Increases the range of Knuckles' third attack combo." } }
 };
 
-CONFIG_DEFINE_LOCALE(MidairControlForMachSpeed)
-{
-    { ELanguage::English, { "Mid-air Control for Mach Speed", "Allows for free movement in the air at Mach Speed." } }
-};
-
-CONFIG_DEFINE_LOCALE(MidairControlForSnowboards)
-{
-    { ELanguage::English, { "Mid-air Control for Snowboards", "Allows for free movement in the air on the snowboard." } }
-};
-
-CONFIG_DEFINE_LOCALE(RestoreChainJumpFlips)
-{
-    { ELanguage::English, { "Restore Chain Jump Flips", "Restores the flipping animations between chain jumps." } }
-};
-
-CONFIG_DEFINE_LOCALE(RestoreChaosBoostJump)
-{
-    { ELanguage::English, { "Restore Chaos Boost Jump", "Restores Shadow's jump animation when activating Chaos Boost." } }
-};
-
-CONFIG_DEFINE_LOCALE(RestoreChaosSpearFlips)
-{
-    { ELanguage::English, { "Restore Chaos Spear Flips", "Restores Shadow's flipping animations when performing Chaos Spear." } }
-};
-
-CONFIG_DEFINE_LOCALE(RestoreContextualHUDColors)
-{
-    { ELanguage::English, { "Restore Contextual HUD Colors", "Restores the HUD colors matching the current character's episode theme. A reload may be required for this to take effect." } }
-};
-
-CONFIG_DEFINE_LOCALE(RestoreDemoCameraMode)
-{
-    { ELanguage::English, { "Restore Demo Camera Mode", "Restores the demo camera used in the promotional trailers by pressing the right stick." } }
-};
-
-CONFIG_DEFINE_LOCALE(RestoreHomingFlips)
-{
-    { ELanguage::English, { "Restore Homing Flips", "Restores Sonic's extra flipping animations after homing, and resets them upon landing." } }
-};
-
-CONFIG_DEFINE_LOCALE(RestoreHomingGravity)
-{
-    { ELanguage::English, { "Restore Homing Gravity", "Restores Sonic's homing gravity from pre-release versions of the game." } }
-};
-
-CONFIG_DEFINE_LOCALE(RestoreHomingSpam)
-{
-    { ELanguage::English, { "Restore Homing Spam", "Restores the ability to spam the Homing Attack like the E3 demo." } }
-};
-
 CONFIG_DEFINE_LOCALE(RestoreLoadingTransition)
 {
     { ELanguage::English, { "Restore Loading Transition", "Restores the loading screen's ending animation." } }
@@ -1178,36 +1093,6 @@ CONFIG_DEFINE_LOCALE(RestoreSilverBossThrow)
     { ELanguage::English, { "Restore Silver Boss Throw", "Restores Silver's ability to throw bosses to damage them." } }
 };
 
-CONFIG_DEFINE_LOCALE(RestoreSonicActionGauge)
-{
-    { ELanguage::English, { "Restore Sonic's Action Gauge", "Restores action gauge draining and replenishment for Sonic." } }
-};
-
-CONFIG_DEFINE_LOCALE(SkipToMainMenu)
-{
-    { ELanguage::English, { "Skip to Main Menu", "Skips the logos and the title screen when the game starts, and continues with your save data." } }
-};
-
-CONFIG_DEFINE_LOCALE(SlidingAttackRetainsSpeed)
-{
-    { ELanguage::English, { "Sliding Attack Retains Speed", "Retains the last speed Sonic was moving at before performing the Sliding Attack." } }
-};
-
-CONFIG_DEFINE_LOCALE(TailsGauge)
-{
-    { ELanguage::English, { "Tails Gauge", "Implements the action gauge for Tails' flight." } }
-};
-
-CONFIG_DEFINE_LOCALE(ToggleUIOnF8)
-{
-    { ELanguage::English, { "Toggle UI on F8", "Toggles the UI when pressing the F8 key." } }
-};
-
-CONFIG_DEFINE_LOCALE(UnlimitedSlidingAttack)
-{
-    { ELanguage::English, { "Unlimited Sliding Attack", "Prevents Sonic's Sliding Attack from cancelling automatically." } }
-};
-
 CONFIG_DEFINE_LOCALE(UnlimitedSpinningClaw)
 {
     { ELanguage::English, { "Unlimited Spinning Claw", "Prevents Blaze's Spinning Claw from cancelling automatically." } }
@@ -1231,4 +1116,326 @@ CONFIG_DEFINE_LOCALE(UseOriginalAchievementText)
 CONFIG_DEFINE_LOCALE(UsePS3TypoFixes)
 {
     { ELanguage::English, { "Use PS3 Typo Fixes", "Uses the localization fixes from the PlayStation version of the game." } }
+};
+
+CONFIG_DEFINE_LOCALE(HomingFlips)
+{
+    { ELanguage::English,  { "Homing Flips", "Sonic flips after a homing attack." } },
+    { ELanguage::Japanese, { "ホーミングフリップ", "ホーミングアタックのあとに回転します" } },
+    { ELanguage::German,   { "Homing-Flips", "Sonic macht nach einer Homing-Attacke einen Salto." } },
+    { ELanguage::French,   { "Saltos de homing", "Sonic fait un salto après une attaque téléguidée." } },
+    { ELanguage::Spanish,  { "Volteretas teledirigidas", "Sonic da una voltereta tras un ataque teledirigido." } },
+    { ELanguage::Italian,  { "Capriole di homing", "Sonic fa una capriola dopo un attacco a ricerca." } }
+};
+
+CONFIG_DEFINE_LOCALE(ChainJumpFlips)
+{
+    { ELanguage::English,  { "Chain Jump Flips", "Sonic flips between chain jumps." } },
+    { ELanguage::Japanese, { "チェーンジャンプフリップ", "チェーンジャンプの間に回転します" } },
+    { ELanguage::German,   { "Kettensprung-Flips", "Sonic macht zwischen Kettensprüngen Saltos." } },
+    { ELanguage::French,   { "Saltos en chaîne", "Sonic fait des saltos entre les sauts en chaîne." } },
+    { ELanguage::Spanish,  { "Volteretas en cadena", "Sonic da volteretas entre saltos en cadena." } },
+    { ELanguage::Italian,  { "Capriole a catena", "Sonic fa capriole tra i salti a catena." } }
+};
+
+CONFIG_DEFINE_LOCALE(ChaosSpearFlips)
+{
+    { ELanguage::English,  { "Chaos Spear Flips", "Shadow flips when he throws Chaos Spear." } },
+    { ELanguage::Japanese, { "カオススピアフリップ", "カオススピアを投げるときに回転します" } },
+    { ELanguage::German,   { "Chaos Spear-Flips", "Shadow macht beim Chaos Spear einen Salto." } },
+    { ELanguage::French,   { "Saltos Chaos Spear", "Shadow fait un salto en lançant Chaos Spear." } },
+    { ELanguage::Spanish,  { "Volteretas de Chaos Spear", "Shadow da una voltereta al lanzar Chaos Spear." } },
+    { ELanguage::Italian,  { "Capriole Chaos Spear", "Shadow fa una capriola quando lancia Chaos Spear." } }
+};
+
+CONFIG_DEFINE_LOCALE(ChaosBoostJump)
+{
+    { ELanguage::English,  { "Chaos Boost Jump", "Shadow jumps when he starts Chaos Boost." } },
+    { ELanguage::Japanese, { "カオスブーストジャンプ", "カオスブーストのときにジャンプします" } },
+    { ELanguage::German,   { "Chaos Boost-Sprung", "Shadow springt, wenn er Chaos Boost startet." } },
+    { ELanguage::French,   { "Saut Chaos Boost", "Shadow saute en lançant Chaos Boost." } },
+    { ELanguage::Spanish,  { "Salto de Chaos Boost", "Shadow salta al activar Chaos Boost." } },
+    { ELanguage::Italian,  { "Salto Chaos Boost", "Shadow salta quando attiva Chaos Boost." } }
+};
+
+CONFIG_DEFINE_LOCALE(MovingBounceAttack)
+{
+    { ELanguage::English,  { "Moving Bounce Attack", "You can move while you bounce." } },
+    { ELanguage::Japanese, { "移動バウンドアタック", "バウンドアタック中に移動できます" } },
+    { ELanguage::German,   { "Beweglicher Bounce", "Du kannst dich beim Bounce bewegen." } },
+    { ELanguage::French,   { "Rebond mobile", "Tu peux bouger pendant le rebond." } },
+    { ELanguage::Spanish,  { "Rebote móvil", "Puedes moverte mientras rebotas." } },
+    { ELanguage::Italian,  { "Rimbalzo mobile", "Puoi muoverti mentre rimbalzi." } }
+};
+
+CONFIG_DEFINE_LOCALE(MovingSpinKick)
+{
+    { ELanguage::English,  { "Moving Spin Kick", "You can move while you kick." } },
+    { ELanguage::Japanese, { "移動スピンキック", "スピンキック中に移動できます" } },
+    { ELanguage::German,   { "Beweglicher Spin-Kick", "Du kannst dich beim Kick bewegen." } },
+    { ELanguage::French,   { "Coup de pied mobile", "Tu peux bouger pendant le coup de pied." } },
+    { ELanguage::Spanish,  { "Patada móvil", "Puedes moverte mientras pateas." } },
+    { ELanguage::Italian,  { "Calcio mobile", "Puoi muoverti mentre calci." } }
+};
+
+CONFIG_DEFINE_LOCALE(SlidingAttackSpeed)
+{
+    { ELanguage::English,  { "Sliding Attack Speed", "Sonic doesn't slow down when he slides." } },
+    { ELanguage::Japanese, { "スライディングスピード", "スライディング中にスピードが落ちません" } },
+    { ELanguage::German,   { "Rutschtempo", "Sonic wird beim Rutschen nicht langsamer." } },
+    { ELanguage::French,   { "Vitesse de glissade", "Sonic ne ralentit pas en glissant." } },
+    { ELanguage::Spanish,  { "Velocidad al deslizarse", "Sonic no frena al deslizarse." } },
+    { ELanguage::Italian,  { "Velocità in scivolata", "Sonic non rallenta quando scivola." } }
+};
+
+CONFIG_DEFINE_LOCALE(TailsSwipe)
+{
+    { ELanguage::English,  { "Tails Swipe", "Hold ${picture(button_y)}." } },
+    { ELanguage::Japanese, { "テイルススワイプ", "${picture(button_y)}を押し続ける" } },
+    { ELanguage::German,   { "Tails-Schlag", "Halte ${picture(button_y)}." } },
+    { ELanguage::French,   { "Coup de queues de Tails", "Maintiens ${picture(button_y)}." } },
+    { ELanguage::Spanish,  { "Coletazo de Tails", "Mantén ${picture(button_y)}." } },
+    { ELanguage::Italian,  { "Colpo di code di Tails", "Tieni premuto ${picture(button_y)}." } }
+};
+
+CONFIG_DEFINE_LOCALE(SilverSoftFlight)
+{
+    { ELanguage::English,  { "Silver's Soft Flight", "Silver hovers at full speed and goes faster." } },
+    { ELanguage::Japanese, { "シルバーのソフトフライト", "全速力で浮いて、もっと速く走ります" } },
+    { ELanguage::German,   { "Silvers Schwebeflug", "Silver schwebt bei vollem Tempo und wird schneller." } },
+    { ELanguage::French,   { "Vol léger de Silver", "À pleine vitesse, Silver plane et va plus vite." } },
+    { ELanguage::Spanish,  { "Vuelo suave de Silver", "A toda velocidad, Silver flota y va más rápido." } },
+    { ELanguage::Italian,  { "Volo leggero di Silver", "A tutta velocità Silver fluttua e va più veloce." } }
+};
+
+CONFIG_DEFINE_LOCALE(JumpDashType)
+{
+    { ELanguage::English,  { "Jump Dash Type", "Curved drops as it goes, like in Sonic Heroes." } },
+    { ELanguage::Japanese, { "ジャンプダッシュタイプ", "カーブはソニックヒーローズのように落ちていきます" } },
+    { ELanguage::German,   { "Jump-Dash-Art", "Gebogen fällt ab wie in Sonic Heroes." } },
+    { ELanguage::French,   { "Type de jump dash", "Courbé retombe comme dans Sonic Heroes." } },
+    { ELanguage::Spanish,  { "Tipo de jump dash", "Curvo va cayendo, como en Sonic Heroes." } },
+    { ELanguage::Italian,  { "Tipo di jump dash", "Curvo scende come in Sonic Heroes." } }
+};
+
+CONFIG_DEFINE_LOCALE(HomingReticle)
+{
+    { ELanguage::English,  { "Homing Reticle", "Shows what you'll hit next." } },
+    { ELanguage::Japanese, { "ホーミングレティクル", "次に当たる相手を表示します" } },
+    { ELanguage::German,   { "Homing-Fadenkreuz", "Zeigt, was du als Nächstes triffst." } },
+    { ELanguage::French,   { "Viseur de homing", "Montre ta prochaine cible." } },
+    { ELanguage::Spanish,  { "Retícula teledirigida", "Muestra a qué vas a golpear." } },
+    { ELanguage::Italian,  { "Mirino di homing", "Mostra cosa colpirai." } }
+};
+
+CONFIG_DEFINE_LOCALE(DropDash)
+{
+    { ELanguage::English,  { "Drop Dash", "Jump, then hold ${picture(button_b)} until you land." } },
+    { ELanguage::Japanese, { "ドロップダッシュ", "ジャンプして、着地まで${picture(button_b)}を押し続ける" } },
+    { ELanguage::German,   { "Drop Dash", "Springe und halte ${picture(button_b)}, bis du landest." } },
+    { ELanguage::French,   { "Drop Dash", "Saute, puis maintiens ${picture(button_b)} jusqu'au sol." } },
+    { ELanguage::Spanish,  { "Drop Dash", "Salta y mantén ${picture(button_b)} hasta caer." } },
+    { ELanguage::Italian,  { "Drop Dash", "Salta e tieni premuto ${picture(button_b)} fino a terra." } }
+};
+
+CONFIG_DEFINE_LOCALE(E3HomingSpam)
+{
+    { ELanguage::English,  { "E3 Homing Spam", "Homing attacks without a wait, like the E3 demo." } },
+    { ELanguage::Japanese, { "E3ホーミング連打", "E3体験版のように、連続でホーミングできます" } },
+    { ELanguage::German,   { "E3-Homing-Spam", "Homing-Attacken ohne Pause wie in der E3-Demo." } },
+    { ELanguage::French,   { "Homing en rafale E3", "Attaques sans attente, comme dans la démo E3." } },
+    { ELanguage::Spanish,  { "Homing continuo E3", "Ataques sin espera, como en la demo del E3." } },
+    { ELanguage::Italian,  { "Homing continuo E3", "Attacchi senza attesa, come nella demo E3." } }
+};
+
+CONFIG_DEFINE_LOCALE(AmigoCutscenes)
+{
+    { ELanguage::English,  { "Amigo Character Cutscene", "Plays when the character changes." } },
+    { ELanguage::Japanese, { "アミーゴカットシーン", "キャラクターが変わるときに流れます" } },
+    { ELanguage::German,   { "Amigo-Szene", "Läuft, wenn die Figur wechselt." } },
+    { ELanguage::French,   { "Scène des amigos", "Se lance quand le personnage change." } },
+    { ELanguage::Spanish,  { "Escena de amigos", "Se ve cuando cambia el personaje." } },
+    { ELanguage::Italian,  { "Scena degli amici", "Parte quando cambia il personaggio." } }
+};
+
+CONFIG_DEFINE_LOCALE(E3CameraMode)
+{
+    { ELanguage::English,  { "E3 Camera Mode", "Closer, slower and wider." } },
+    { ELanguage::Japanese, { "E3カメラモード", "近くて、ゆっくりで、広いカメラ" } },
+    { ELanguage::German,   { "E3-Kamera", "Näher, langsamer und weiter." } },
+    { ELanguage::French,   { "Caméra E3", "Plus proche, plus lente et plus large." } },
+    { ELanguage::Spanish,  { "Cámara E3", "Más cercana, más lenta y más amplia." } },
+    { ELanguage::Italian,  { "Telecamera E3", "Più vicina, più lenta e più ampia." } }
+};
+
+CONFIG_DEFINE_LOCALE(SubtitleStyle)
+{
+    { ELanguage::English,  { "Subtitle Style", "Text in a box, or just text." } },
+    { ELanguage::Japanese, { "字幕スタイル", "ウィンドウつき、または文字だけ" } },
+    { ELanguage::German,   { "Untertitelstil", "Text im Fenster oder nur Text." } },
+    { ELanguage::French,   { "Style des sous-titres", "Texte dans une boîte ou texte seul." } },
+    { ELanguage::Spanish,  { "Estilo de subtítulos", "Texto en un cuadro o solo texto." } },
+    { ELanguage::Italian,  { "Stile dei sottotitoli", "Testo nel riquadro o solo testo." } }
+};
+
+CONFIG_DEFINE_LOCALE(UnlockEpisodes)
+{
+    { ELanguage::English,  { "Unlock All Episodes", "Opens every episode right away." } },
+    { ELanguage::Japanese, { "すべてのエピソードを開放", "ストーリーをクリアしなくても遊べます" } },
+    { ELanguage::German,   { "Alle Episoden freischalten", "Öffnet sofort jede Episode." } },
+    { ELanguage::French,   { "Débloquer les épisodes", "Ouvre tous les épisodes dès maintenant." } },
+    { ELanguage::Spanish,  { "Desbloquear episodios", "Abre todos los episodios desde ya." } },
+    { ELanguage::Italian,  { "Sblocca gli episodi", "Apre subito tutti gli episodi." } }
+};
+
+CONFIG_DEFINE_LOCALE(SkipLogos)
+{
+    { ELanguage::English,  { "Skip to Main Menu", "Skips logos, straight to title screen." } },
+    { ELanguage::Japanese, { "ロゴをスキップ", "すぐにタイトル画面へ進みます" } },
+    { ELanguage::German,   { "Logos überspringen", "Direkt zum Titelbildschirm." } },
+    { ELanguage::French,   { "Passer les logos", "Directement à l'écran titre." } },
+    { ELanguage::Spanish,  { "Saltar logos", "Directo a la pantalla de título." } },
+    { ELanguage::Italian,  { "Salta i loghi", "Dritto alla schermata del titolo." } }
+};
+
+CONFIG_DEFINE_LOCALE(E3ChainJumpSpeed)
+{
+    { ELanguage::English,  { "E3 Chain Jump Speed", "Faster chain jumps, like the E3 demo." } },
+    { ELanguage::Japanese, { "E3チェーンジャンプ", "E3体験版のように速いチェーンジャンプ" } },
+    { ELanguage::German,   { "E3-Kettensprung", "Schnellere Kettensprünge wie in der E3-Demo." } },
+    { ELanguage::French,   { "Sauts en chaîne E3", "Sauts en chaîne plus rapides, comme dans la démo E3." } },
+    { ELanguage::Spanish,  { "Salto en cadena E3", "Saltos en cadena más rápidos, como en la demo del E3." } },
+    { ELanguage::Italian,  { "Salto a catena E3", "Salti a catena più veloci, come nella demo E3." } }
+};
+
+CONFIG_DEFINE_LOCALE(UnlimitedSlidingAttack)
+{
+    { ELanguage::English,  { "Unlimited Sliding Attack", "Slides don't stop on their own." } },
+    { ELanguage::Japanese, { "無限スライディング", "スライディングが止まりません" } },
+    { ELanguage::German,   { "Endloses Rutschen", "Rutschen hört nicht von selbst auf." } },
+    { ELanguage::French,   { "Glissade sans fin", "La glissade ne s'arrête pas toute seule." } },
+    { ELanguage::Spanish,  { "Deslizamiento sin fin", "El deslizamiento no para solo." } },
+    { ELanguage::Italian,  { "Scivolata infinita", "La scivolata non si ferma da sola." } }
+};
+
+CONFIG_DEFINE_LOCALE(DisableLives)
+{
+    { ELanguage::English,  { "Unlimited Lives", "You can't get a game over." } },
+    { ELanguage::Japanese, { "残機無限", "ゲームオーバーになりません" } },
+    { ELanguage::German,   { "Unendlich Leben", "Kein Game Over." } },
+    { ELanguage::French,   { "Vies illimitées", "Pas de game over." } },
+    { ELanguage::Spanish,  { "Vidas infinitas", "No hay game over." } },
+    { ELanguage::Italian,  { "Vite infinite", "Niente game over." } }
+};
+
+CONFIG_DEFINE_LOCALE(ToggleUIOnF8)
+{
+    { ELanguage::English,  { "Toggle UI on F8", "Good for photos." } },
+    { ELanguage::Japanese, { "F8でUI切り替え", "写真を撮るのに便利です" } },
+    { ELanguage::German,   { "UI mit F8 ausblenden", "Gut für Fotos." } },
+    { ELanguage::French,   { "Interface avec F8", "Pratique pour les photos." } },
+    { ELanguage::Spanish,  { "Ocultar interfaz con F8", "Ideal para fotos." } },
+    { ELanguage::Italian,  { "Interfaccia con F8", "Utile per le foto." } }
+};
+
+CONFIG_DEFINE_LOCALE(DebugMenu)
+{
+    { ELanguage::English,  { "Debug Menu", "Press F5, LS + RS or L3 + R3." } },
+    { ELanguage::Japanese, { "デバッグメニュー", "F5、LS + RS、L3 + R3を押す" } },
+    { ELanguage::German,   { "Debug-Menü", "Drücke F5, LS + RS oder L3 + R3." } },
+    { ELanguage::French,   { "Menu debug", "Appuie sur F5, LS + RS ou L3 + R3." } },
+    { ELanguage::Spanish,  { "Menú de depuración", "Pulsa F5, LS + RS o L3 + R3." } },
+    { ELanguage::Italian,  { "Menu di debug", "Premi F5, LS + RS o L3 + R3." } }
+};
+
+CONFIG_DEFINE_ENUM_LOCALE(EJumpDashType)
+{
+    {
+        ELanguage::English,
+        {
+            { EJumpDashType::Straight, { "Straight", "" } },
+            { EJumpDashType::Curved, { "Curved", "" } }
+        }
+    },
+    {
+        ELanguage::Japanese,
+        {
+            { EJumpDashType::Straight, { "ストレート", "" } },
+            { EJumpDashType::Curved, { "カーブ", "" } }
+        }
+    },
+    {
+        ELanguage::German,
+        {
+            { EJumpDashType::Straight, { "Gerade", "" } },
+            { EJumpDashType::Curved, { "Gebogen", "" } }
+        }
+    },
+    {
+        ELanguage::French,
+        {
+            { EJumpDashType::Straight, { "Droit", "" } },
+            { EJumpDashType::Curved, { "Courbé", "" } }
+        }
+    },
+    {
+        ELanguage::Spanish,
+        {
+            { EJumpDashType::Straight, { "Recto", "" } },
+            { EJumpDashType::Curved, { "Curvo", "" } }
+        }
+    },
+    {
+        ELanguage::Italian,
+        {
+            { EJumpDashType::Straight, { "Dritto", "" } },
+            { EJumpDashType::Curved, { "Curvo", "" } }
+        }
+    }
+};
+
+CONFIG_DEFINE_ENUM_LOCALE(ESubtitleStyle)
+{
+    {
+        ELanguage::English,
+        {
+            { ESubtitleStyle::Box, { "Box", "" } },
+            { ESubtitleStyle::Plain, { "Plain", "" } }
+        }
+    },
+    {
+        ELanguage::Japanese,
+        {
+            { ESubtitleStyle::Box, { "ウィンドウ", "" } },
+            { ESubtitleStyle::Plain, { "文字だけ", "" } }
+        }
+    },
+    {
+        ELanguage::German,
+        {
+            { ESubtitleStyle::Box, { "Fenster", "" } },
+            { ESubtitleStyle::Plain, { "Nur Text", "" } }
+        }
+    },
+    {
+        ELanguage::French,
+        {
+            { ESubtitleStyle::Box, { "Boîte", "" } },
+            { ESubtitleStyle::Plain, { "Texte seul", "" } }
+        }
+    },
+    {
+        ELanguage::Spanish,
+        {
+            { ESubtitleStyle::Box, { "Cuadro", "" } },
+            { ESubtitleStyle::Plain, { "Solo texto", "" } }
+        }
+    },
+    {
+        ELanguage::Italian,
+        {
+            { ESubtitleStyle::Box, { "Riquadro", "" } },
+            { ESubtitleStyle::Plain, { "Solo testo", "" } }
+        }
+    }
 };

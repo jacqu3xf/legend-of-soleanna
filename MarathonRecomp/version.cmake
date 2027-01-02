@@ -129,7 +129,7 @@ function(CreateVersionString)
 
         # Append build configuration.
         if (ARGS_BUILD_TYPE AND ARGS_SHOW_BUILD_TYPE)
-            string(APPEND VERSION_STRING " (${ARGS_BUILD_TYPE})")
+            string(APPEND VERSION_STRING " (SlickTVO)")
         endif()
     endif()
 

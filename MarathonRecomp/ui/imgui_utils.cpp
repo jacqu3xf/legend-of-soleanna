@@ -430,7 +430,7 @@ void DrawTextBasic(const ImFont* font, float fontSize, const ImVec2& pos, ImU32 
 void DrawTextWithMarquee(const ImFont* font, float fontSize, const ImVec2& position, const ImVec2& min, const ImVec2& max, ImU32 color, const char* text, double time, double delay, double speed)
 {
     auto drawList = ImGui::GetBackgroundDrawList();
-    auto rectWidth = max.x - min.x;
+    auto rectWidth = Scale(110, true); // The gap before the text starts again.
     auto textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0, text);
     auto textX = position.x - fmodf(std::max(0.0, ImGui::GetTime() - (time + delay)) * speed, textSize.x + rectWidth);
 
@@ -448,7 +448,7 @@ void DrawTextWithMarquee(const ImFont* font, float fontSize, const ImVec2& posit
 void DrawTextWithMarqueeShadow(const ImFont* font, float fontSize, const ImVec2& pos, const ImVec2& min, const ImVec2& max, ImU32 colour, const char* text, double time, double delay, double speed, float offset, float radius, ImU32 shadowColour)
 {
     auto drawList = ImGui::GetBackgroundDrawList();
-    auto rectWidth = max.x - min.x;
+    auto rectWidth = Scale(110, true); // The gap before the text starts again.
     auto textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0, text);
     auto textX = pos.x - fmodf(std::max(0.0, ImGui::GetTime() - (time + delay)) * speed, textSize.x + rectWidth);
 

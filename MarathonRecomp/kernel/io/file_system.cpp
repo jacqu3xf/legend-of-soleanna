@@ -177,6 +177,20 @@ uint32_t XGetFileSizeExA(FileHandle* hFile, LARGE_INTEGER* lpFileSize)
     return FALSE;
 }
 
+// The DLC brings old copies of the rivals' scripts. They ask for files that the mods replaced, which crashed the fight against Shadow.
+// Without them, the episodes use the same rivals as the story.
+static void HideOldRivals(const std::filesystem::path& path, char* pBuffer, size_t size)
+{
+    if (path.filename() != "download.arc")
+        return;
+
+    for (const std::string_view name : { "boss_shadow.lub", "boss_sonic.lub", "boss_silver.lub" })
+    {
+        if (const auto offset = std::string_view(pBuffer, size).find(name); offset != std::string_view::npos)
+            pBuffer[offset + name.size() - 1] = '_';
+    }
+}
+
 uint32_t XReadFile
 (
     FileHandle* hFile,
@@ -204,6 +218,7 @@ uint32_t XReadFile
     {
         numberOfBytesRead = uint32_t(hFile->stream.gcount());
         result = TRUE;
+        HideOldRivals(hFile->path, static_cast<char*>(lpBuffer), numberOfBytesRead);
     }
 
     if (result)
@@ -346,6 +361,7 @@ uint32_t XReadFileEx(FileHandle* hFile, void* lpBuffer, uint32_t nNumberOfBytesT
     if (!hFile->stream.bad())
     {
         numberOfBytesRead = uint32_t(hFile->stream.gcount());
+        HideOldRivals(hFile->path, static_cast<char*>(lpBuffer), numberOfBytesRead);
         result = TRUE;
     }
 

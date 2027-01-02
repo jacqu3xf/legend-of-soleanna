@@ -144,11 +144,16 @@ void EmbeddedPlayer::PlayMusic()
         SDL_PropertiesID options = SDL_CreateProperties();
         SDL_SetNumberProperty(options, MIX_PROP_PLAY_LOOPS_NUMBER, -1);
 
-        MIX_SetTrackGain(g_musicTrack, Config::MasterVolume * Config::MusicVolume * MUSIC_VOLUME);
+        UpdateMusicVolume();
         MIX_PlayTrack(g_musicTrack, options);
 
         SDL_DestroyProperties(options);
     }
+}
+
+void EmbeddedPlayer::UpdateMusicVolume()
+{
+    MIX_SetTrackGain(g_musicTrack, s_isMusicOn ? Config::MasterVolume * s_musicVolume * MUSIC_VOLUME : 0.0f);
 }
 
 void EmbeddedPlayer::FadeOutMusic()

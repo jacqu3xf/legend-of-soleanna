@@ -8,6 +8,9 @@
 XCONTENT_DATA XamMakeContent(uint32_t type, const std::string_view& name);
 void XamRegisterContent(const XCONTENT_DATA& data, const std::string_view& root);
 
+// Makes the game open this save from now on, or none if the file doesn't exist.
+void XamSelectSave(const std::filesystem::path& file);
+
 std::string_view XamGetRootPath(const std::string_view& root);
 void XamRootCreate(const std::string_view& root, const std::string_view& path);
 

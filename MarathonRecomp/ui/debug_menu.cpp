@@ -1,7 +1,12 @@
 #include "debug_menu.h"
 #include <hid/hid.h>
 #include <os/logger.h>
+#include <patches/partner_swap.h>
+#include <patches/playground.h>
+#include <patches/script_patches.h>
+#include <patches/game_room_patches.h>
 #include <patches/aspect_ratio_patches.h>
+#include <ui/debug_lists.h>
 #include <ui/imgui_utils.h>
 #include <ui/level_select.h>
 #include <ui/menu_input.h>
@@ -10,6 +15,8 @@
 #include <app.h>
 #include <exports.h>
 #include <sdl_listener.h>
+
+using namespace DebugLists;
 
 static constexpr int VISIBLE_ROWS = 10;
 
@@ -46,9 +53,13 @@ static std::vector<Cheat> g_cheats{};
 static MenuInput g_input{};
 static int g_page{};
 static bool g_isKeyPressed{};
-static bool g_isLevelKeyPressed{};
 static uint16_t g_filter{};
 static double g_time{};
+static double g_rowTime{};
+static int g_startCharacter{};
+static int g_startMode{};
+static int g_partner{ 3 };
+static int g_enemyCount{ 1 };
 static std::string g_notice{};
 static constexpr const char* SCENE_NOTICE = "Not during a scene. Skip it with Start first.";
 
@@ -75,7 +86,6 @@ public:
         if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat)
         {
             g_isKeyPressed |= event->key.key == SDLK_F5;
-            g_isLevelKeyPressed |= event->key.key == SDLK_F6;
         }
 
         return false;
@@ -126,88 +136,244 @@ static Row MakeAction(const char* pName, const char* pAbout, std::function<void(
     }};
 }
 
+static int AddPage(const std::string& name, int parent)
+{
+    const auto index = int(g_pages.size());
+    Page page{};
+
+    page.Name = name;
+    page.Parent = parent;
+
+    for (auto& c : page.Name)
+        c = char(toupper(c));
+
+    g_pages.push_back(std::move(page));
+
+    if (parent >= 0)
+        g_pages[parent].Rows.push_back({ name, "", nullptr, nullptr, index });
+
+    return index;
+}
+
+static Row MakeStart(const std::string& name, std::function<void()> start)
+{
+    return { name, "", [=](int)
+    {
+        if (LevelSelect::IsSceneRunning())
+        {
+            g_notice = SCENE_NOTICE;
+            return;
+        }
+
+        DebugMenu::s_isVisible = false;
+        start();
+    }};
+}
+
+static Row MakeCharacter()
+{
+    static constexpr int COUNT = int(std::size(LevelSelect::CHARACTERS));
+
+    return { "Character", "", [](int way) { g_startCharacter = (g_startCharacter + way + COUNT) % COUNT; }, []() { return LevelSelect::CHARACTERS[g_startCharacter]; } };
+}
+
+static Row MakeSlider(const char* pName, const char* pAbout, int* pValue, int low, int high, int step)
+{
+    return { pName, pAbout, [=](int way) { *pValue = std::clamp(*pValue + way * step, low, high); }, [=]() { return fmt::format("{}%", *pValue); } };
+}
+
+// The menu stays open, so one after the other can be tried.
+static Row MakeTry(const std::string& name, const char* pAbout, std::function<std::string()> act)
+{
+    return { name, pAbout, [=](int) { g_notice = LevelSelect::IsSceneRunning() ? SCENE_NOTICE : act(); } };
+}
+
+static void BuildModels(int player)
+{
+    const auto models = AddPage("Model Swap", player);
+
+    for (const auto& list : MODEL_LISTS)
+    {
+        const auto page = AddPage(list.pName, models);
+
+        for (const auto& model : list.Models)
+            g_pages[page].Rows.push_back(MakeTry(model.pName, model.pAbout, [=]() { return Playground::SwapModel(model.pFile, model.IsSuper); }));
+    }
+}
+
+static void BuildAI()
+{
+    static constexpr int COUNT = int(std::size(LevelSelect::CHARACTERS));
+
+    const auto ai = AddPage("AI", 0);
+    const auto enemies = AddPage("Spawn Enemies", ai);
+    const auto partners = AddPage("Partners", ai);
+
+    for (const auto& list : ENEMY_LISTS)
+    {
+        const auto page = AddPage(list.pName, enemies);
+
+        g_pages[page].Rows.push_back({ "How Many", "", [](int way) { g_enemyCount = (g_enemyCount - 1 + way + 5) % 5 + 1; }, []() { return fmt::format("{}", g_enemyCount); } });
+
+        for (const auto& enemy : list.Enemies)
+            g_pages[page].Rows.push_back(MakeTry(enemy.pName, "", [=]() { return Playground::SpawnEnemy(enemy.pType, enemy.Number, enemy.pScript, g_enemyCount); }));
+    }
+
+    g_pages[partners].Rows.push_back({ "Character", "", [](int way) { g_partner = (g_partner + way + COUNT) % COUNT; }, []() { return LevelSelect::CHARACTERS[g_partner]; } });
+    g_pages[partners].Rows.push_back(MakeTry("Spawn", "Two at most. LB switches to them, like to any partner.", []()
+    {
+        std::string file = LevelSelect::CHARACTERS[g_partner];
+        file[0] = char(tolower(file[0]));
+
+        return Playground::SpawnPartner(file == "sonic" ? "sonic_new" : file);
+    }));
+    g_pages[partners].Rows.push_back(MakeTry("Remove", "", []() { return Playground::RemovePartners(); }));
+
+    g_pages[ai].Rows.push_back(MakeSwitch("Freeze Enemies", "", &Playground::s_areEnemiesFrozen));
+    g_pages[ai].Rows.push_back(MakeTry("Clear Spawned", "", []() { return Playground::ClearSpawned(); }));
+}
+
+static void BuildCamera()
+{
+    const auto camera = AddPage("Camera", 0);
+
+    g_pages[camera].Rows.push_back({ "View", "Free moves like Fly: sticks to move and look, RT and LT for up and down, hold X to go faster.", [](int way) { Playground::s_view = (Playground::s_view + way + Playground::View_Count) % Playground::View_Count; }, []() { return Playground::VIEWS[Playground::s_view]; } });
+    g_pages[camera].Rows.push_back(MakeSlider("Field of View", "", &Playground::s_fov, 40, 180, 5));
+    g_pages[camera].Rows.push_back(MakeSlider("Distance", "", &Playground::s_distance, 40, 300, 10));
+    g_pages[camera].Rows.push_back({ "Reset", "", [](int)
+    {
+        Playground::s_view = Playground::View_Normal;
+        Playground::s_fov = Playground::s_distance = 100;
+    } });
+}
+
+static void BuildAnimations()
+{
+    const auto animations = AddPage("Animations", 0);
+
+    g_pages[animations].Rows.push_back(MakeTry("Reset", "Gives you back control.", []() { return Playground::ResetAnimation(); }));
+
+    for (const auto& list : ANIMATION_LISTS)
+    {
+        const auto page = AddPage(list.pName, animations);
+
+        for (const auto& animation : list.Animations)
+            g_pages[page].Rows.push_back(MakeTry(animation.pName, "", [=]() { return Playground::PlayAnimation(animation.pFile); }));
+    }
+
+}
+
+static void BuildLevelSelect()
+{
+    const auto select = AddPage("Level Select", 0);
+    const auto stages = AddPage("Stages", select);
+
+    for (const auto& stage : LevelSelect::GetStages())
+    {
+        const auto page = AddPage(stage.pName, stages);
+
+        if (strcmp(stage.pKey, "end") != 0)
+        {
+            g_pages[page].Rows.push_back(MakeCharacter());
+            g_pages[page].Rows.push_back({ "Mode", "", [](int way) { g_startMode = (g_startMode + way + 3) % 3; }, []() { return LevelSelect::MODES[g_startMode]; } });
+        }
+
+        for (const auto& section : stage.Sections)
+            g_pages[page].Rows.push_back(MakeStart(section.pName, [&stage, &section]() { LevelSelect::StartSection(stage.pKey, section.Letter, LevelSelect::CHARACTERS[g_startCharacter], g_startMode); }));
+    }
+
+    const auto bosses = AddPage("Boss Battles", select);
+
+    for (const auto& boss : LevelSelect::GetBosses())
+    {
+        const std::string name = boss.pName;
+        const auto isOwnerKnown = !*boss.pOwner || name.find(" VS ") != std::string::npos;
+
+        g_pages[bosses].Rows.push_back(MakeStart(isOwnerKnown ? name : fmt::format("{} ({})", name, boss.pOwner), [&boss]() { LevelSelect::StartBoss(boss); }));
+    }
+
+    const auto towns = AddPage("Hub Worlds", select);
+
+    g_pages[towns].Rows.push_back(MakeCharacter());
+
+    for (const auto& [letter, pName] : { std::pair{ 'a', "Castle Town" }, std::pair{ 'b', "New City" }, std::pair{ 'c', "Forest" } })
+        g_pages[towns].Rows.push_back(MakeStart(pName, [letter]() { LevelSelect::StartTown(letter, LevelSelect::CHARACTERS[g_startCharacter]); }));
+
+    const auto missions = AddPage("Missions", select);
+
+    for (const auto pCharacter : { "Sonic", "Shadow", "Silver" })
+    {
+        const auto page = AddPage(pCharacter, missions);
+
+        for (const auto& mission : LevelSelect::GetMissions(pCharacter))
+            g_pages[page].Rows.push_back(MakeStart(mission.pTitle, [mission]() { LevelSelect::StartMission(mission); }));
+    }
+
+    g_pages[select].Rows.push_back(MakeStart("Restart", []()
+    {
+        if (LevelSelect::CanRestart())
+            LevelSelect::Restart();
+    }));
+}
+
 static void Build()
 {
     static constexpr const char* s_speeds[] = { "100%", "75%", "50%", "25%" };
 
-    Page main{ "MAIN MENU" };
-    main.Rows.push_back({ "Player", "Invincible, flying, moon jump and more.", nullptr, nullptr, 1 });
-    main.Rows.push_back({ "World", "Slow motion and what is on the screen.", nullptr, nullptr, 2 });
-    main.Rows.push_back({ "Position", "Remember a place and jump back to it.", nullptr, nullptr, 3 });
-    main.Rows.push_back({ "Level select", "Start any stage with any character.", [](int)
-    {
-        if (LevelSelect::IsSceneRunning())
-        {
-            g_notice = SCENE_NOTICE;
-            return;
-        }
+    AddPage("Main Menu", -1);
 
-        DebugMenu::s_isVisible = false;
-        LevelSelect::Open();
-    }});
-    main.Rows.push_back({ "Restart the stage", "Starts the stage from the level select again.", [](int)
-    {
-        if (LevelSelect::IsSceneRunning())
-            g_notice = SCENE_NOTICE;
-        else if (LevelSelect::CanRestart())
-            LevelSelect::Restart();
-        else
-            g_notice = "This only works with a stage from the level select.";
-    }});
-    main.Rows.push_back({ "Go to the title screen", "What you did since the last save is lost.", [](int)
-    {
-        if (LevelSelect::IsSceneRunning())
-        {
-            g_notice = SCENE_NOTICE;
-            return;
-        }
+    const auto playerPage = AddPage("Player", 0);
+    BuildModels(playerPage);
+    BuildLevelSelect();
+    BuildAI();
+    BuildCamera();
+    BuildAnimations();
+    const auto worldPage = AddPage("World", 0);
+    const auto objectPage = AddPage("Spawn Objects", worldPage);
 
-        DebugMenu::s_isVisible = false;
-        LevelSelect::GoToTitle();
-    }});
+    for (const auto& object : OBJECTS)
+        g_pages[objectPage].Rows.push_back(MakeTry(object.pName, "", [=]() { return Playground::SpawnObject(object.pType, object.pValues); }));
 
-    Page player{ "PLAYER" };
-    player.Parent = 0;
-    player.Rows.push_back(MakeCheat("Invincible", "Enemies can't hurt you.", &Config::AlwaysHaveInvincibility));
-    player.Rows.push_back(MakeCheat("High speed", "As fast as with the speed item, all the time.", &Config::AlwaysHaveHighSpeed));
-    player.Rows.push_back({ "Fly", "Left stick to move, RT up, LT down, hold X to go faster.", [](int) { g_isFlying = !g_isFlying; g_flyingActor = 0; }, []() { return GetSwitch(g_isFlying); } });
-    player.Rows.push_back(MakeSwitch("Moon jump", "Hold the jump button to rise.", &g_isMoonJump));
-    player.Rows.push_back(MakeSwitch("Full action gauge", "Sonic's gauge never runs out.", &g_isGaugeFull));
-    player.Rows.push_back(MakeAction("Get 100 rings", "Up to 999.", [](Sonicteam::GameImp* pGame)
+    const auto positionPage = AddPage("Position", 0);
+
+    g_pages[0].Rows.push_back(MakeStart("Title Screen", []() { LevelSelect::GoToTitle(); }));
+
+    auto& player = g_pages[playerPage];
+    player.Rows.push_back(MakeCheat("Invincible", "", &Config::AlwaysHaveInvincibility));
+    player.Rows.push_back(MakeCheat("Super Speed", "", &Config::AlwaysHaveHighSpeed));
+    player.Rows.push_back({ "Fly", "RT to go up, LT to go down, hold X to go faster.", [](int) { g_isFlying = !g_isFlying; Playground::s_isNoClip = false; g_flyingActor = 0; }, []() { return GetSwitch(g_isFlying); } });
+    player.Rows.push_back({ "No Clip", "Goes through everything, like the Free camera.", [](int) { Playground::s_isNoClip = !Playground::s_isNoClip; g_isFlying = false; }, []() { return GetSwitch(Playground::s_isNoClip); } });
+    player.Rows.push_back(MakeSwitch("Moon Jump", "", &g_isMoonJump));
+    player.Rows.push_back(MakeSwitch("Infinite Gauge", "", &g_isGaugeFull));
+    player.Rows.push_back(MakeAction("+100 Rings", "", [](Sonicteam::GameImp* pGame)
     {
         pGame->m_PlayerData[0].RingCount = std::min<uint32_t>(pGame->m_PlayerData[0].RingCount + 100, 999);
-        g_notice = "You have 100 more rings.";
     }));
-    player.Rows.push_back(MakeAction("Get 99 lives", "So that you can try things out.", [](Sonicteam::GameImp* pGame)
+    player.Rows.push_back(MakeAction("99 Lives", "", [](Sonicteam::GameImp* pGame)
     {
         pGame->m_PlayerData[0].LifeCount = 99;
-        g_notice = "You have 99 lives.";
     }));
 
-    Page world{ "WORLD" };
-    world.Parent = 0;
-    world.Rows.push_back({ "Game speed", "Slow motion.", [](int way) { g_speed = (g_speed + (way < 0 ? 3 : 1)) % 4; }, []() { return s_speeds[g_speed]; } });
-    world.Rows.push_back(MakeSwitch("Hide the display", "For taking pictures.", &AppMarathonRecomp::ms_RenderUI, true));
-    world.Rows.push_back(MakeSwitch("Show frame rate", "In a corner of the screen.", &Config::ShowFPS.Value));
+    auto& world = g_pages[worldPage];
+    world.Rows.push_back({ "Game Speed", "", [](int way) { g_speed = (g_speed + (way < 0 ? 3 : 1)) % 4; }, []() { return s_speeds[g_speed]; } });
+    world.Rows.push_back(MakeSwitch("Hide HUD", "", &AppMarathonRecomp::ms_RenderUI, true));
+    world.Rows.push_back(MakeSwitch("Show FPS", "", &Config::ShowFPS.Value));
 
-    Page position{ "POSITION" };
-    position.Parent = 0;
-    position.Rows.push_back(MakeAction("Remember this place", "Then you can jump back to it.", [](Sonicteam::GameImp*)
+    auto& position = g_pages[positionPage];
+    position.Rows.push_back(MakeAction("Save Position", "", [](Sonicteam::GameImp*)
     {
         std::copy(std::begin(g_position), std::end(g_position), g_savedPosition);
         g_savedArea = "set";
-        g_notice = "Remembered.";
+        g_notice = "Saved.";
     }));
-    position.Rows.push_back(MakeAction("Go back there", "Only works in the same area.", [](Sonicteam::GameImp*)
+    position.Rows.push_back(MakeAction("Load Position", "", [](Sonicteam::GameImp*)
     {
         if (g_savedArea.empty())
-            g_notice = "Remember a place first.";
+            g_notice = "Save one first.";
         else
             g_isGoingBack = true;
     }));
-    position.Rows.push_back(MakeSwitch("Show position", "Useful for reporting a problem.", &g_isPositionShown));
-
-    g_pages = { std::move(main), std::move(player), std::move(world), std::move(position) };
+    position.Rows.push_back(MakeSwitch("Show Position", "", &g_isPositionShown));
 }
 
 static void Move(int way)
@@ -218,6 +384,7 @@ static void Move(int way)
     page.Current = (page.Current + way + count) % count;
     page.First = std::clamp(page.First, std::max(0, page.Current - VISIBLE_ROWS + 1), page.Current);
     g_notice.clear();
+    g_rowTime = ImGui::GetTime();
 
     Game_PlaySound("move");
 }
@@ -247,7 +414,7 @@ static void Press(uint32_t pressed)
     }
     else if ((pressed & MenuInput::Go) || ((pressed & (MenuInput::Left | MenuInput::Right)) && row.State))
     {
-        Game_PlaySound("deside");
+        Game_PlaySound("main_deside");
         g_notice.clear();
 
         if (row.Page >= 0)
@@ -294,31 +461,19 @@ void DebugMenu::Update()
     if (g_pages.empty())
         Build();
 
-    const auto isMenuOpen = s_isVisible || LevelSelect::s_isVisible;
-    const auto held = MenuInput::GetHeld(LevelSelect::s_isVisible, isMenuOpen);
+    const auto held = MenuInput::GetHeld(false, s_isVisible);
     const auto pressed = g_input.Update(held, ImGui::GetTime());
     const auto isSticksPressed = (pressed & MenuInput::Sticks) != 0;
     const auto isKeyPressed = std::exchange(g_isKeyPressed, false);
-    const auto isLevelKeyPressed = std::exchange(g_isLevelKeyPressed, false);
-    const auto wasLevelSelectVisible = LevelSelect::s_isVisible;
 
-    if (wasLevelSelectVisible)
-    {
-        if (isSticksPressed || isLevelKeyPressed)
-            LevelSelect::Close();
-    }
-    else if (Config::DebugMenu && (isKeyPressed || isSticksPressed) && !OptionsMenu::s_isVisible)
+    if (Config::DebugMenu && (isKeyPressed || isSticksPressed) && !OptionsMenu::s_isVisible)
     {
         s_isVisible = !s_isVisible;
         g_time = ImGui::GetTime();
+        g_rowTime = g_time;
         g_notice.clear();
         Game_PlaySound(s_isVisible ? "window_open" : "window_close");
         LOGFN("[Debug menu] {}", s_isVisible ? "Opened" : "Closed");
-    }
-    else if (Config::LevelSelect && (isLevelKeyPressed || (isSticksPressed && !Config::DebugMenu)))
-    {
-        s_isVisible = false;
-        LevelSelect::Open();
     }
     else if (s_isVisible)
     {
@@ -329,22 +484,19 @@ void DebugMenu::Update()
     {
         g_savedArea.clear();
         g_flyingActor = 0;
+        Playground::Reset();
     }
 
-    LevelSelect::Update(held);
+    LevelSelect::Update();
     UpdateSpeed(pDoc);
 }
 
 void DebugMenu::FilterInput(XAMINPUT_GAMEPAD& pad)
 {
+    Playground::FilterInput(pad);
+
     static constexpr uint16_t MENU_BUTTONS = XAMINPUT_GAMEPAD_DPAD_UP | XAMINPUT_GAMEPAD_DPAD_DOWN | XAMINPUT_GAMEPAD_DPAD_LEFT | XAMINPUT_GAMEPAD_DPAD_RIGHT |
         XAMINPUT_GAMEPAD_A | XAMINPUT_GAMEPAD_B | XAMINPUT_GAMEPAD_LEFT_THUMB | XAMINPUT_GAMEPAD_RIGHT_THUMB;
-
-    if (LevelSelect::IsBlockingInput())
-    {
-        pad = {};
-        return;
-    }
 
     if (s_isVisible)
     {
@@ -365,12 +517,34 @@ void DebugMenu::FilterInput(XAMINPUT_GAMEPAD& pad)
     pad.wButtons &= ~g_filter;
 }
 
+// The speed of a player belongs to the scripts of the physics mod, so these things happen there.
+static void UpdateScripts(const Sonicteam::SoX::Input::PadState& rPadState)
+{
+    static std::string s_last{};
+    static uint32_t s_frame{};
+
+    const auto isRising = g_isMoonJump && !g_isFlying && rPadState.IsDown(Sonicteam::SoX::Input::PadButton_South);
+    const auto values = fmt::format("Soleanna.gauge, Soleanna.fly, Soleanna.rise = {}, {}, {}", g_isGaugeFull, g_isFlying || Playground::s_isNoClip, isRising);
+
+    // A new stage has new scripts, so tell them again from time to time.
+    if (values != s_last || (s_frame++ % 30 == 0 && (g_isGaugeFull || g_isFlying || Playground::s_isNoClip || isRising)))
+    {
+        if (ScriptPatches::Run(values))
+            s_last = values;
+    }
+}
+
 void DebugMenu::BeforePlayerUpdate(Sonicteam::Player::Object* pPlayer, const Sonicteam::SoX::Input::PadState& rPadState, double deltaTime)
 {
     const auto pPosture = pPlayer->m_spPostureControl.get();
 
     if (!pPosture)
         return;
+
+    UpdateScripts(rPadState);
+    ScriptPatches::Update();
+    GameRoomPatches::Update();
+    Playground::Update(pPlayer, deltaTime);
 
     if (g_isGaugeFull && pPlayer->GetPlayerType() == Sonicteam::Player::Object::PlayerType_Sonic)
     {
@@ -406,7 +580,7 @@ void DebugMenu::BeforePlayerUpdate(Sonicteam::Player::Object* pPlayer, const Son
         if (const auto spCamera = GetDoc()->GetCamera(Sonicteam::SoX::Scenery::CameraType_Main))
         {
             const auto& view = static_cast<Sonicteam::SoX::Scenery::CameraImp*>(spCamera.get())->m_ViewMatrix;
-            const float x = -view.M[0][2];
+            const float x = -view.M[2][0];
             const float z = -view.M[2][2];
             const auto length = sqrtf(x * x + z * z);
 
@@ -417,8 +591,8 @@ void DebugMenu::BeforePlayerUpdate(Sonicteam::Player::Object* pPlayer, const Son
             }
         }
 
-        // The game turns the stick around.
-        const float side = -rPadState.LeftStickX;
+        // The game turns the stick upside down.
+        const float side = rPadState.LeftStickX;
         const float ahead = -rPadState.LeftStickY;
         const auto up = (rPadState.IsDown(Sonicteam::SoX::Input::PadButton_RightTrigger) ? 1.0f : 0.0f) - (rPadState.IsDown(Sonicteam::SoX::Input::PadButton_LeftTrigger) ? 1.0f : 0.0f);
         const auto distance = float(deltaTime) * (rPadState.IsDown(Sonicteam::SoX::Input::PadButton_West) ? 9000.0f : 3000.0f);
@@ -433,30 +607,35 @@ void DebugMenu::BeforePlayerUpdate(Sonicteam::Player::Object* pPlayer, const Son
         pPosture->m_ForwardSpeed = 0.0f;
         pPosture->m_VerticalSpeed = 0.0f;
     }
-    else if (g_isMoonJump && rPadState.IsDown(Sonicteam::SoX::Input::PadButton_South))
-    {
-        pPosture->m_VerticalSpeed = 1200.0f;
-    }
 }
 
 void DebugMenu::AfterPlayerUpdate(Sonicteam::Player::Object* pPlayer)
 {
+    GameRoomPatches::AfterPlayerUpdate(pPlayer);
     const auto pPosture = pPlayer->m_spPostureControl.get();
 
     if (!pPosture)
         return;
 
-    if (g_isFlying && g_flyingActor == pPlayer->m_ActorID)
+    if (g_isFlying)
     {
-        pPosture->m_Position.X = g_flyPosition[0];
-        pPosture->m_Position.Y = g_flyPosition[1];
-        pPosture->m_Position.Z = g_flyPosition[2];
+        // The walls of the stage stop the player here.
+        g_flyPosition[0] = pPosture->m_Position.X;
+        g_flyPosition[1] = pPosture->m_Position.Y;
+        g_flyPosition[2] = pPosture->m_Position.Z;
     }
+
+    Playground::AfterPlayerUpdate(pPlayer);
 
     g_position[0] = pPosture->m_Position.X;
     g_position[1] = pPosture->m_Position.Y;
     g_position[2] = pPosture->m_Position.Z;
     g_forwardSpeed = pPosture->m_ForwardSpeed;
+}
+
+bool DebugMenu::IsNoClip()
+{
+    return Playground::s_isNoClip;
 }
 
 void DebugMenu::SwapTemporarySettings()
@@ -467,6 +646,8 @@ void DebugMenu::SwapTemporarySettings()
 
 void DebugMenu::Draw()
 {
+    GameRoomPatches::Draw();
+
     auto drawList = ImGui::GetBackgroundDrawList();
     const auto fontSize = Scale(20, true);
 
@@ -526,7 +707,19 @@ void DebugMenu::Draw()
         if (isCurrent)
             drawList->AddRectFilledMultiColor({ x, y }, { x + width, y + rowHeight }, IM_COL32(255, 255, 255, 245), IM_COL32(150, 236, 255, 245), IM_COL32(120, 220, 255, 245), IM_COL32(225, 248, 255, 245));
 
-        drawText(g_pFntRodin, fontSize, x + padding, textY, colour, row.Name);
+        const auto nameEnd = x + width - padding - (row.Page >= 0 ? Scale(24, true) : 0.0f);
+
+        if (!row.State && getWidth(row.Name) > nameEnd - x - padding)
+        {
+            SetShaderModifier(IMGUI_SHADER_MODIFIER_LOW_QUALITY_TEXT);
+            DrawTextWithMarquee(g_pFntRodin, fontSize, { x + padding, textY }, { x + padding, y }, { nameEnd, y + rowHeight }, colour, row.Name.c_str(), g_rowTime, 0.8, isCurrent ? Scale(110, true) : 0.0f);
+            SetShaderModifier(IMGUI_SHADER_MODIFIER_NONE);
+        }
+        else
+        {
+            drawText(g_pFntRodin, fontSize, x + padding, textY, colour, row.Name);
+        }
+
 
         if (row.State)
         {
@@ -545,11 +738,16 @@ void DebugMenu::Draw()
     }
 
     const auto& about = g_notice.empty() ? page.Rows[page.Current].About : g_notice;
-    const auto aboutSize = Scale(17, true);
-    const auto aboutHeight = g_pFntRodin->CalcTextSizeA(aboutSize, FLT_MAX, width - padding * 2, about.c_str()).y;
 
     drawList->AddRectFilled({ x, y }, { x + width, y + Scale(2, true) }, IM_COL32(236, 82, 0, 255));
     y += Scale(2, true);
+
+    if (about.empty())
+        return;
+
+    const auto aboutSize = Scale(17, true);
+    const auto aboutHeight = g_pFntRodin->CalcTextSizeA(aboutSize, FLT_MAX, width - padding * 2, about.c_str()).y;
+
     drawList->AddRectFilled({ x, y }, { x + width, y + aboutHeight + Scale(14, true) }, IM_COL32(0, 8, 28, 240));
 
     SetShaderModifier(IMGUI_SHADER_MODIFIER_LOW_QUALITY_TEXT);

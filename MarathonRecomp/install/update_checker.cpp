@@ -16,9 +16,9 @@
 
 using json = nlohmann::json;
 
-static const char *CHECK_URL = "https://api.github.com/repos/sonicnext-dev/MarathonRecomp/releases/latest";
-static const char *VISIT_URL = "https://github.com/sonicnext-dev/MarathonRecomp/releases/latest";
-static const char *USER_AGENT = "MarathonRecomp-Agent";
+static const char *CHECK_URL = "https://api.github.com/repos/jacqu3xf/legend-of-soleanna/releases/latest";
+static const char *VISIT_URL = "https://github.com/jacqu3xf/legend-of-soleanna/releases/latest";
+static const char *USER_AGENT = "LegendOfSoleanna-Agent";
 
 static std::unique_ptr<HostThread> g_updateCheckerThread = nullptr;
 static std::atomic<bool> g_updateCheckerInProgress = false;

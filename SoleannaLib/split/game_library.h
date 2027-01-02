@@ -27,3 +27,6 @@ struct SoleannaGameLibrary
 
 // Loads the library the first time.
 const SoleannaGameLibrary& GetGameLibrary();
+
+// False if the library doesn't exist yet or is from another version. Then there is only the installer.
+bool IsGameLibraryReady();

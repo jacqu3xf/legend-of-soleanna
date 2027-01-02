@@ -1,5 +1,5 @@
 // Makes the finished game: mixes the mods into the game's files, converts its code and compiles that.
-// Everything this needs is in the "data" folder next to the launcher, see package.ps1.
+// Everything this needs is in the "data" folder next to the program, see package.ps1.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,7 +15,7 @@ partial class Setup
     const string Flags = "--target=x86_64-pc-windows-msvc -std=c++20 -O2 -DNDEBUG -march=sandybridge -fno-strict-aliasing -ffp-model=strict -fno-exceptions -fasynchronous-unwind-tables "
         + "-ffreestanding -fbuiltin -nostdlibinc -fno-stack-protector -w -isystem ../data/code/include -isystem ../data/code/simde -I ../data/code -I game ";
 
-    public bool Complete { get { return File.Exists(Path.Combine(Data, @"compiler\bin\clang.exe")) && File.Exists(Path.Combine(Data, @"program\SoleannaPlay.exe")); } }
+    public bool Complete { get { return File.Exists(Path.Combine(Data, @"compiler\bin\clang.exe")); } }
 
     string At(string path) { return Path.GetFullPath(Path.Combine(Work, path)); }
     static string Quote(string path) { return "\"" + path.TrimEnd('\\') + "\""; }
@@ -33,21 +33,21 @@ partial class Setup
     string Template(string name) { return File.ReadAllText(Path.Combine(Data, @"config\" + name)).Replace("\r\n", "\n"); }
     void Write(string path, string text) { path = At(path); Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllText(path, text, new UTF8Encoding(false)); }
 
-    public void Build(Action<string> step, Action<double> progress)
+    public void Build(Dictionary<string, string> sources, Action<string> step, Action<double> progress)
     {
-        if (!Complete) throw new Exception("Files of the launcher are missing. Extract the whole zip again, with the data folder.");
+        if (!Complete) throw new Exception("Files of the installer are missing. Extract the whole zip again, with the data folder.");
         File.WriteAllText(Log, ""); NeedSpace(8L << 30); progress(0); Remove(Work); Directory.CreateDirectory(Work); stopped = false;
         var clock = System.Diagnostics.Stopwatch.StartNew(); Action<string> note = text => Note("== " + clock.Elapsed.ToString(@"mm\:ss") + "  " + text);
         try
         {
-            step("Mixing in the mods"); note("mods");
-            var found = FindMods(); foreach (var mod in Needed) if (!found.ContainsKey(mod.Key)) throw new Exception("This mod is missing: " + mod.Name);
+            step("mods"); foreach (var mod in Needed) if (sources.ContainsKey(mod.Key)) AddMod(mod, sources[mod.Key]);
+            progress(0.03); note("mods"); var found = FindMods(); foreach (var mod in Needed) if (!found.ContainsKey(mod.Key)) throw new Exception("This mod is missing: " + mod.Name);
             var game = Task.Run(() => { ConvertGame(found); note("game code"); }); var core = Task.Run(() => { ConvertCore(found["resources"]); note("Khronos code"); });
-            try { MixFiles(found); note("files"); progress(0.10); ConvertShaders(game); note("shaders"); }
+            try { MixFiles(found); note("files"); progress(0.12); ConvertShaders(game); note("shaders"); }
             finally { try { Task.WaitAll(game, core); } catch (AggregateException error) { throw error.InnerException; } }
 
-            step("Building the game"); progress(0.15); Compile(value => progress(0.15 + 0.82 * value)); note("compiled");
-            step("Finishing"); PutTogether(); note("done"); progress(1);
+            step("code"); progress(0.17); Compile(value => progress(0.17 + 0.80 * value)); note("compiled");
+            step("finish"); PutTogether(); note("done"); progress(1);
         }
         finally { try { Remove(Work); } catch (Exception) { } }
     }
@@ -156,30 +156,10 @@ partial class Setup
     // Only now the game that was there before gets replaced. Saves and settings stay.
     void PutTogether()
     {
-        Directory.CreateDirectory(Path.Combine(Soleanna, "patched")); var program = Path.Combine(Data, "program");
-        foreach (var file in new[] { "default.xex", "Core.xex" }) File.Copy(At(@"patched\" + file), Path.Combine(Soleanna, @"patched\" + file), true);
-        var files = Path.Combine(Soleanna, @"patched\files"); Remove(files); Directory.Move(At("files"), files);
-        Copy(program, Soleanna); File.Copy(At("SonicGame.dll"), Path.Combine(Soleanna, "SonicGame.dll"), true);
-        File.Copy(Path.Combine(program, "SoleannaPlay.exe"), Path.Combine(Soleanna, Exe), true); File.Delete(Path.Combine(Soleanna, "SoleannaPlay.exe"));
-        if (!File.Exists(Path.Combine(Soleanna, "portable.txt"))) File.WriteAllText(Path.Combine(Soleanna, "portable.txt"), "");
-        Connect();
-    }
-
-    // The finished game uses the game files from where they are. These connections break when the folder is moved, so check them before playing.
-    public void Connect()
-    {
-        foreach (var pair in new[] { new[] { Path.Combine(Soleanna, "game"), Game }, new[] { Path.Combine(Soleanna, "dlc"), Dlc } })
-        {
-            if (!Directory.Exists(pair[1])) continue;
-            var there = new DirectoryInfo(pair[0]);
-            if ((int)there.Attributes != -1)
-            {
-                if ((there.Attributes & FileAttributes.ReparsePoint) == 0) continue; // A real folder
-                try { if (there.GetFileSystemInfos().Length > 0) continue; } catch (IOException) { }
-                Directory.Delete(pair[0]); // Only the connection, not what it leads to
-            }
-            Link(pair[0], pair[1]);
-        }
+        Directory.CreateDirectory(Path.Combine(Home, "patched"));
+        foreach (var file in new[] { "default.xex", "Core.xex" }) File.Copy(At(@"patched\" + file), Path.Combine(Home, @"patched\" + file), true);
+        var files = Path.Combine(Home, @"patched\files"); Remove(files); Directory.Move(At("files"), files);
+        File.Copy(At("SonicGame.dll"), Path.Combine(Home, "SonicGame.dll"), true); // The last one: it tells that the game is installed
     }
 
     static void Copy(string from, string to)
@@ -187,23 +167,5 @@ partial class Setup
         Directory.CreateDirectory(to);
         foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
         foreach (var folder in Directory.GetDirectories(from)) Copy(folder, Path.Combine(to, Path.GetFileName(folder)));
-    }
-
-    // ---- Extra episodes (DLC)
-
-    static readonly string[] Episodes = { "Additional Episode - Sonic Boss Attack", "Additional Episode - Shadow Boss Attack", "Additional Episode - Silver Boss Attack", "Additional Episode - Team Attack Amigo",
-        "Additional Mission Pack - Sonic Very Hard", "Additional Mission Pack - Shadow Very Hard", "Additional Mission Pack - Silver Very Hard" };
-    public int EpisodeCount { get { return Episodes.Count(name => File.Exists(Path.Combine(Dlc, name, "download.arc"))); } }
-    public int EpisodesInAll { get { return Episodes.Length; } }
-
-    // Takes a folder of downloads from the console, or the finished "dlc" folder of a Marathon Recompiled.
-    public void AddEpisodes(string folder)
-    {
-        if (Episodes.Any(name => File.Exists(Path.Combine(folder, "dlc", name, "download.arc")))) folder = Path.Combine(folder, "dlc");
-        var ready = Episodes.Where(name => File.Exists(Path.Combine(folder, name, "download.arc"))).ToArray(); var before = EpisodeCount;
-        if (ready.Length > 0) foreach (var name in ready) Copy(Path.Combine(folder, name), Path.Combine(Dlc, name));
-        else Run(Path.Combine(Data, @"program\SoleannaPlay.exe"), "--add-dlc " + Quote(folder) + " " + Quote(Home), null);
-        if (EpisodeCount == 0 || (EpisodeCount == before && ready.Length == 0 && before < Episodes.Length)) throw new Exception("No episodes of Sonic the Hedgehog (2006) were found in that folder.");
-        if (Directory.Exists(Soleanna)) Connect();
     }
 }

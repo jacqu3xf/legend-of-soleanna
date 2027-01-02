@@ -56,6 +56,18 @@ enum class ELightDash : uint32_t
     Y
 };
 
+enum class EJumpDashType : uint32_t
+{
+    Straight,
+    Curved
+};
+
+enum class ESubtitleStyle : uint32_t
+{
+    Box,
+    Plain
+};
+
 enum class EControllerIcons : uint32_t
 {
     Auto,

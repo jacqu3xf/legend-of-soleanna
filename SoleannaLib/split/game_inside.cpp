@@ -24,3 +24,8 @@ const SoleannaGameLibrary& GetGameLibrary()
 
     return s_library;
 }
+
+bool IsGameLibraryReady()
+{
+    return true;
+}

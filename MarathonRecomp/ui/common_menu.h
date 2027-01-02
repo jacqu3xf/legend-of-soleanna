@@ -14,12 +14,8 @@ class CommonMenu
     double m_time{};
     double m_titleTime{};
     double m_descTime{};
-
-    bool m_isDescScrolling{};
-    bool m_isDescManualScrolling{};
     float m_descScrollOffset{};
     float m_descScrollTimer{};
-    float m_descScrollDirection{ 1.0f };
 
     class CommonMenuInputListener : public SDLEventListener
     {
@@ -38,10 +34,8 @@ class CommonMenu
 
     void resetDescScroll()
     {
-        m_isDescScrolling = false;
         m_descScrollOffset = 0.0f;
         m_descScrollTimer = 0.0f;
-        m_descScrollDirection = 1.0f;
     }
 
 public:

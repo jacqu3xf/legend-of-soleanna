@@ -40,6 +40,7 @@
 #include <ui/installer_wizard.h>
 #include <ui/message_window.h>
 #include <ui/options_menu.h>
+#include <ui/save_menu.h>
 #include <user/config.h>
 #include <utils/host_thread.h>
 #include <xxHashMap.h>
@@ -2037,7 +2038,7 @@ static void DrawImGui()
     UpdateImGuiUtils();
     AchievementMenu::Draw();
     OptionsMenu::Draw();
-    LevelSelect::Draw();
+    SaveMenu::Draw();
     DebugMenu::Draw();
     InstallerWizard::Draw();
     ButtonWindow::Draw();

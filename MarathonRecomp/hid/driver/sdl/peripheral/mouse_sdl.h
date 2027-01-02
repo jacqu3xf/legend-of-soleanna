@@ -4,11 +4,14 @@
 #include <hid/peripheral/mouse.h>
 #include <hid/peripheral/mouse_capture_state.h>
 #include <ui/game_window.h>
+#include <ui/menu_state.h>
 
 namespace HID
 {
     class MouseSDL : public Mouse
     {
+        uint32_t m_MenuClicks{};
+
     public:
         virtual XAMINPUT_GAMEPAD GetState() override
         {
@@ -134,16 +137,37 @@ namespace HID
 
                 case MouseCaptureState::Captured:
                 {
-                    if ((buttons & SDL_BUTTON_LMASK) != 0)
+                    // In menus the left button selects and the right one goes back, no matter what they do in a stage.
+                    // A button that was pressed in a menu doesn't do anything else until it's let go.
+                    const auto clicks = buttons & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK);
+                    const auto isInMenu = MenuState::IsOpen();
+
+                    if (isInMenu)
+                    {
+                        if (m_MenuClicks & SDL_BUTTON_LMASK & clicks)
+                            m_State.wButtons |= XAMINPUT_GAMEPAD_A;
+                        if (m_MenuClicks & SDL_BUTTON_RMASK & clicks)
+                            m_State.wButtons |= XAMINPUT_GAMEPAD_B;
+
+                        m_MenuClicks = clicks;
+                    }
+                    else
+                    {
+                        m_MenuClicks &= clicks;
+                    }
+
+                    const auto gameButtons = isInMenu ? buttons & ~clicks : buttons & ~m_MenuClicks;
+
+                    if ((gameButtons & SDL_BUTTON_LMASK) != 0)
                         processInput(EMouseInput::LeftClick);
-                    if ((buttons & SDL_BUTTON_MMASK) != 0)
+                    if ((gameButtons & SDL_BUTTON_MMASK) != 0)
                         processInput(EMouseInput::MiddleClick);
-                    if ((buttons & SDL_BUTTON_RMASK) != 0)
+                    if ((gameButtons & SDL_BUTTON_RMASK) != 0)
                         processInput(EMouseInput::RightClick);
 
-                    if ((buttons & SDL_BUTTON_X1MASK) != 0)
+                    if ((gameButtons & SDL_BUTTON_X1MASK) != 0)
                         processInput(EMouseInput::X1);
-                    if ((buttons & SDL_BUTTON_X2MASK) != 0)
+                    if ((gameButtons & SDL_BUTTON_X2MASK) != 0)
                         processInput(EMouseInput::X2);
 
                     break;

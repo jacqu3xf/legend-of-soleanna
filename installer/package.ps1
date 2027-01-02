@@ -1,7 +1,7 @@
-# Makes the download: the launcher and a "data" folder with everything that setup needs, so users install nothing else.
+# Makes the download: the program, which is the installer until the game is installed, and a "data" folder with everything that it needs.
 # Nothing from the game or the mods may get in here.
 #   build.cmd build los SoleannaPlay     (and the tools: modmerge u8extract xexpatch xexshaderextract XenonRecomp XenosRecomp)
-#   launcher\package.ps1 -Build out\build\los -Compiler <LLVM 19.1.7 folder> -Out <new folder>
+#   installer\package.ps1 -Build out\build\los -Compiler <LLVM 19.1.7 folder> -Out <new folder>
 param([Parameter(Mandatory)][string]$Build, [Parameter(Mandatory)][string]$Compiler, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path); $data = "$Out\data"
@@ -12,14 +12,16 @@ function AddTree([string]$folder, [string]$from, [string[]]$types) {
     foreach ($file in Get-ChildItem -LiteralPath $from -Recurse -File) { if ($types -contains $file.Extension) { $to = "$data\$folder" + $file.FullName.Substring($from.Length); New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null; Copy-Item -LiteralPath $file.FullName $to } }
 }
 
-# The program without any game code, and what it needs
-$program = "$Build\MarathonRecomp"
-Add 'program' "$program\SoleannaPlay.exe", "$program\dxcompiler.dll", "$program\dxil.dll"; Add 'program\D3D12' "$program\D3D12\D3D12Core.dll"
+# The program without any game code, and what it needs. Saves and settings stay in the same folder.
+$program = "$Build\MarathonRecomp"; New-Item -ItemType Directory -Force "$Out\D3D12" | Out-Null
+Copy-Item -LiteralPath "$program\SoleannaPlay.exe" "$Out\Legend of Soleanna.exe" -Force; Copy-Item -LiteralPath "$program\dxcompiler.dll", "$program\dxil.dll" $Out -Force; Copy-Item -LiteralPath "$program\D3D12\D3D12Core.dll" "$Out\D3D12" -Force
+[IO.File]::WriteAllText("$Out\portable.txt", ''); Copy-Item -LiteralPath "$root\MarathonRecomp\res\pipelines.bin" $Out -Force # Effects to prepare before they show up
 
 # The tools that convert the user's own files
 $tools = "$Build\tools"
 Add 'tools' "$tools\modmerge\modmerge.exe", "$tools\u8extract\u8extract.exe", "$tools\xexpatch\xexpatch.exe", "$tools\xexshaderextract\xexshaderextract.exe", "$tools\XenonRecomp\XenonRecomp\XenonRecomp.exe",
     "$tools\XenosRecomp\XenosRecomp\XenosRecomp.exe", "$program\dxcompiler.dll", "$program\dxil.dll", "$root\tools\convert_movie.ps1"
+& "$root\installer\build.ps1" -Out "$data\tools\Setup.exe"
 $ours = "$root\SoleannaLib\config"; $theirs = "$root\MarathonRecompLib\config"
 Add 'config' "$ours\Core.toml.in", "$ours\core_static.mlua", "$ours\core_switch_table.toml", "$ours\los_functions.toml", "$ours\los_switch_table.toml", "$theirs\Marathon.toml.in", "$theirs\switch_table.toml"
 
@@ -33,15 +35,10 @@ Add 'code' "$split\game_library.h", "$split\game_side.cpp", "$bridge\game_bridge
 Copy-Item -LiteralPath "$split\include" "$data\code\include" -Recurse
 $simde = "$root\tools\XenonRecomp\thirdparty\simde"; AddTree 'code\simde\x86' "$simde\x86" '.h'; Add 'code\simde' @(Get-ChildItem -LiteralPath $simde -File -Filter *.h | ForEach-Object FullName)
 
-# The music of Marathon Recompiled's setup, made smaller
-New-Item -ItemType Directory -Force "$data\music" | Out-Null; $ErrorActionPreference = 'Continue'
-powershell -NoProfile -ExecutionPolicy Bypass -File "$root\launcher\to_mp3.ps1" -In "$root\MarathonRecompResources\music\raw\installer.wav" -Out "$data\music\result_and_chill.mp3"
-if ($LASTEXITCODE) { throw 'The music could not be converted.' }; $ErrorActionPreference = 'Stop'
-
 # Licences of everything that is inside
 $licences = [ordered]@{
-    'LLVM (Clang, LLD)' = "$root\launcher\licences\LLVM.txt"; 'XenonRecomp' = "$root\tools\XenonRecomp\LICENSE.md"; 'XenosRecomp' = "$root\tools\XenosRecomp\LICENSE.md"; 'SIMDe' = "$simde\COPYING"
-    'DirectX Shader Compiler' = "$root\launcher\licences\DXC.txt"; 'fmt' = "$root\tools\XenonRecomp\thirdparty\fmt\LICENSE"; 'toml++' = "$root\tools\XenonRecomp\thirdparty\tomlplusplus\LICENSE"; 'xxHash' = "$root\tools\XenonRecomp\thirdparty\xxHash\LICENSE"
+    'LLVM (Clang, LLD)' = "$root\installer\licences\LLVM.txt"; 'XenonRecomp' = "$root\tools\XenonRecomp\LICENSE.md"; 'XenosRecomp' = "$root\tools\XenosRecomp\LICENSE.md"; 'SIMDe' = "$simde\COPYING"
+    'DirectX Shader Compiler' = "$root\installer\licences\DXC.txt"; 'fmt' = "$root\tools\XenonRecomp\thirdparty\fmt\LICENSE"; 'toml++' = "$root\tools\XenonRecomp\thirdparty\tomlplusplus\LICENSE"; 'xxHash' = "$root\tools\XenonRecomp\thirdparty\xxHash\LICENSE"
     'smol-v' = "$root\tools\XenosRecomp\thirdparty\smol-v\license.txt"; 'zstd' = "$root\tools\XenosRecomp\thirdparty\zstd\LICENSE"; 'concurrentqueue' = "$root\thirdparty\concurrentqueue\LICENSE.md"; 'ddspp' = "$root\thirdparty\ddspp\LICENSE"
     'Dear ImGui' = "$root\thirdparty\imgui\LICENSE.txt"; 'ImPlot' = "$root\thirdparty\implot\LICENSE"; 'JSON for Modern C++' = "$root\thirdparty\json\LICENSE.MIT"; 'magic_enum' = "$root\thirdparty\magic_enum\LICENSE"
     'msdf-atlas-gen' = "$root\thirdparty\msdf-atlas-gen\LICENSE.txt"; 'msdfgen' = "$root\thirdparty\msdf-atlas-gen\msdfgen\LICENSE.txt"; 'Native File Dialog Extended' = "$root\thirdparty\nativefiledialog-extended\LICENSE"; 'plume' = "$root\thirdparty\plume\LICENSE"
@@ -55,5 +52,4 @@ $text = New-Object Text.StringBuilder
 foreach ($name in $licences.Keys) { if (-not (Test-Path -LiteralPath $licences[$name])) { throw "The licence of $name is missing: $($licences[$name])" }; [void]$text.AppendLine("`r`n`r`n" + ('=' * 100) + "`r`n$name`r`n" + ('=' * 100) + "`r`n" + ([IO.File]::ReadAllText($licences[$name]) -replace "\r?\n", "`r`n").Trim()) }
 [IO.File]::WriteAllText("$data\LICENCES.txt", $text.ToString()); Copy-Item -LiteralPath "$root\COPYING" "$Out\COPYING.txt" -Force
 
-& "$root\launcher\build.ps1" -Out "$Out\Legend of Soleanna.exe"
 "{0:n0} MB in {1} files" -f ((Get-ChildItem -LiteralPath $Out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), (Get-ChildItem -LiteralPath $Out -Recurse -File).Count

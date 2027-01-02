@@ -11,6 +11,9 @@
 extern std::filesystem::path g_executableRoot;
 inline std::unordered_map<std::string, std::filesystem::path> g_pathCache;
 
+// The save that the game uses. The first one has no folder of its own, as it was before there were more.
+inline int g_saveSlot{};
+
 bool CheckPortable();
 std::filesystem::path BuildUserPath();
 const std::filesystem::path& GetUserPath();
@@ -69,10 +72,12 @@ inline std::filesystem::path GetSavePath(bool checkForMods)
 // equal to SYS-DATA as mods can assign anything.
 inline std::filesystem::path GetSaveFilePath(bool checkForMods)
 {
-    if (checkForMods && !ModLoader::s_saveFilePath.empty())
-        return ModLoader::s_saveFilePath;
-    else
-        return GetSavePath(false) / "SonicNextSaveData.bin";
+    const auto path = checkForMods && !ModLoader::s_saveFilePath.empty() ? ModLoader::s_saveFilePath : GetSavePath(false) / "SonicNextSaveData.bin";
+
+    if (g_saveSlot == 0)
+        return path;
+
+    return path.parent_path() / ("Slot " + std::to_string(g_saveSlot + 1)) / path.filename();
 }
 
 static std::string toLower(std::string str) {

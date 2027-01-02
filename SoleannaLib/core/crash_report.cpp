@@ -7,8 +7,109 @@
 #include <cpu/ppc_context.h>
 #include <kernel/memory.h>
 #include <dbghelp.h>
+#include <tlhelp32.h>
 #include <io.h>
 #include <os/process.h>
+
+static void PrepareNames()
+{
+    SymSetOptions(SYMOPT_UNDNAME | SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS);
+    SymInitialize(GetCurrentProcess(), nullptr, TRUE);
+}
+
+static void PrintStack(HANDLE thread, CONTEXT context, int count)
+{
+    const auto process = GetCurrentProcess();
+
+    STACKFRAME64 frame{};
+    frame.AddrPC = { context.Rip, 0, AddrModeFlat };
+    frame.AddrFrame = { context.Rbp, 0, AddrModeFlat };
+    frame.AddrStack = { context.Rsp, 0, AddrModeFlat };
+
+    for (int i = 0; i < count; i++)
+    {
+        if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, process, thread, &frame, &context, nullptr,
+            SymFunctionTableAccess64, SymGetModuleBase64, nullptr) || !frame.AddrPC.Offset)
+        {
+            break;
+        }
+
+        alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 256]{};
+        auto symbol = (SYMBOL_INFO*)buffer;
+        symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+        symbol->MaxNameLen = 255;
+        DWORD64 offset = 0;
+        const bool found = SymFromAddr(process, frame.AddrPC.Offset, &offset, symbol);
+        fprintf(stderr, "  %s+0x%llX\n", found ? symbol->Name : "?", found ? offset : frame.AddrPC.Offset);
+    }
+}
+
+// The time of the last sign of life while the game loads something, or 0 while it doesn't.
+static std::atomic<uint64_t> g_loadingTime{};
+
+void WatchLoading(bool isLoading)
+{
+    g_loadingTime = isLoading ? GetTickCount64() : 0;
+}
+
+void WatchLoadingProgress()
+{
+    if (g_loadingTime)
+        g_loadingTime = GetTickCount64();
+}
+
+// Loading that never ends looks like a crash to the player, but leaves nothing behind. Write down what everything is waiting for.
+static void ReportStuckLoading()
+{
+    fprintf(stderr, "Crash: loading is stuck. What every thread is doing:\n");
+    PrepareNames();
+
+    const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    THREADENTRY32 entry{ sizeof(entry) };
+
+    for (auto isFound = Thread32First(snapshot, &entry); isFound; isFound = Thread32Next(snapshot, &entry))
+    {
+        if (entry.th32OwnerProcessID != GetCurrentProcessId() || entry.th32ThreadID == GetCurrentThreadId())
+            continue;
+
+        const auto thread = OpenThread(THREAD_ALL_ACCESS, FALSE, entry.th32ThreadID);
+
+        if (!thread)
+            continue;
+
+        CONTEXT context{};
+        context.ContextFlags = CONTEXT_FULL;
+
+        // Only as long as it takes to read the registers: a stopped thread may hold a lock that printing needs.
+        SuspendThread(thread);
+        const auto isRead = GetThreadContext(thread, &context);
+        ResumeThread(thread);
+
+        fprintf(stderr, "thread %lu\n", entry.th32ThreadID);
+
+        if (isRead)
+            PrintStack(thread, context, 24);
+
+        CloseHandle(thread);
+    }
+
+    CloseHandle(snapshot);
+    fflush(stderr);
+}
+
+static DWORD WINAPI WatchThread(void*)
+{
+    while (true)
+    {
+        Sleep(1000);
+
+        if (const uint64_t time = g_loadingTime; time && GetTickCount64() > time + 20000)
+        {
+            ReportStuckLoading();
+            return 0;
+        }
+    }
+}
 
 static LONG WINAPI ReportCrash(EXCEPTION_POINTERS* info)
 {
@@ -71,31 +172,8 @@ static LONG WINAPI ReportCrash(EXCEPTION_POINTERS* info)
         fprintf(stderr, "\n");
     }
 
-    SymSetOptions(SYMOPT_UNDNAME | SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS);
-    SymInitialize(process, nullptr, TRUE);
-
-    CONTEXT context = *info->ContextRecord;
-    STACKFRAME64 frame{};
-    frame.AddrPC = { context.Rip, 0, AddrModeFlat };
-    frame.AddrFrame = { context.Rbp, 0, AddrModeFlat };
-    frame.AddrStack = { context.Rsp, 0, AddrModeFlat };
-
-    for (int i = 0; i < 40; i++)
-    {
-        if (!StackWalk64(IMAGE_FILE_MACHINE_AMD64, process, GetCurrentThread(), &frame, &context, nullptr,
-            SymFunctionTableAccess64, SymGetModuleBase64, nullptr) || !frame.AddrPC.Offset)
-        {
-            break;
-        }
-
-        alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 256]{};
-        auto symbol = (SYMBOL_INFO*)buffer;
-        symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
-        symbol->MaxNameLen = 255;
-        DWORD64 offset = 0;
-        const bool found = SymFromAddr(process, frame.AddrPC.Offset, &offset, symbol);
-        fprintf(stderr, "  %s+0x%llX\n", found ? symbol->Name : "?", found ? offset : frame.AddrPC.Offset);
-    }
+    PrepareNames();
+    PrintStack(GetCurrentThread(), *info->ContextRecord, 40);
 
     fflush(stderr);
     fflush(stdout);
@@ -118,6 +196,20 @@ void OpenLogFile()
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
 
+    // The newest ten are enough.
+    std::vector<std::filesystem::path> files{};
+
+    for (const auto& entry : std::filesystem::directory_iterator(folder, ec))
+    {
+        if (entry.path().extension() == ".log")
+            files.push_back(entry.path());
+    }
+
+    std::sort(files.begin(), files.end());
+
+    for (size_t i = 0; i + 10 <= files.size(); i++)
+        std::filesystem::remove(files[i], ec);
+
     SYSTEMTIME time;
     GetLocalTime(&time);
     const auto file = folder / fmt::format("{:04}-{:02}-{:02} {:02}-{:02}-{:02}.log",
@@ -139,8 +231,11 @@ void InstallCrashReport()
     fflush(stdout);
     setvbuf(stdout, nullptr, _IONBF, 0);
     SetUnhandledExceptionFilter(ReportCrash);
+    CloseHandle(CreateThread(nullptr, 0, WatchThread, nullptr, 0, nullptr));
 }
 #else
 void OpenLogFile() {}
 void InstallCrashReport() {}
+void WatchLoading(bool) {}
+void WatchLoadingProgress() {}
 #endif

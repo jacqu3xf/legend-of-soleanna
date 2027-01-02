@@ -27,7 +27,11 @@ enum class OptionsMenuCategory
     Audio,
     Video,
     Debug,
-    Count
+
+    // The Game Room in the extras uses the same menu.
+    RoomMoves,
+    RoomStyle,
+    RoomCredits
 };
 
 class OptionsMenu
@@ -40,11 +44,12 @@ public:
     static inline Sonicteam::SoX::Audio::Cue* s_pBgmCue{};
     static inline bool s_isVisible{};
     static inline bool s_isPause{};
+    static inline bool s_isGameRoom{};
     static inline bool s_isDebugUnlocked{};
 
     static void Init();
     static void Draw();
-    static void Open(bool isPause = false);
+    static void Open(bool isPause = false, bool isGameRoom = false);
     static void Close();
     static bool CanClose();
     static bool IsRestartRequired();

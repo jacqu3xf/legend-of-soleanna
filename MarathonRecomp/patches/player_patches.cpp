@@ -1,3 +1,4 @@
+#include <ui/debug_menu.h>
 #include <api/Marathon.h>
 #include <cpu/guest_stack_var.h>
 #include <hid/message/messages.h>
@@ -19,12 +20,6 @@ void OnRegisterPlayerActor(PPCRegister& r25)
 PPC_FUNC_IMPL(__imp__sub_8221A7D8);
 PPC_FUNC(sub_8221A7D8)
 {
-    if (!Config::TailsGauge)
-    {
-        __imp__sub_8221A7D8(ctx, base);
-        return;
-    }
-
     const auto pTailsContext = reinterpret_cast<Sonicteam::Player::State::TailsContext*>(base + ctx.r3.u32);
     const auto pPlayer = pTailsContext->m_spScore->m_pPlayer;
 
@@ -57,12 +52,6 @@ PPC_FUNC(sub_8221A7D8)
 PPC_FUNC_IMPL(__imp__sub_821E8C48);
 PPC_FUNC(sub_821E8C48)
 {
-    if (!Config::TailsGauge)
-    {
-        __imp__sub_821E8C48(ctx, base);
-        return;
-    }
-
     const auto pPlayer = reinterpret_cast<Sonicteam::Player::Object*>(base + ctx.r4.u32);
 
     if (pPlayer->m_LuaFile == "player/tails.lua")
@@ -90,6 +79,13 @@ PPC_FUNC(sub_8219A5B0)
     const auto pAmigo = reinterpret_cast<Sonicteam::Player::Object*>(base + ctx.r3.u32);
     const auto pMsgAmigoChange = static_cast<Sonicteam::Message::Player::MsgAmigoChange*>(reinterpret_cast<Sonicteam::SoX::IMessage*>(base + ctx.r4.u32));
 
+    // Only the button changes to them, and not that they came close.
+    if (PartnerSwap::IsKeptApart(pAmigo))
+    {
+        ctx.r3.u64 = 0;
+        return;
+    }
+
     if (const auto pPlayer = static_cast<Sonicteam::Player::Object*>(pMsgAmigoChange->pPlayer.get()))
     {
         if (const auto pUser = HID::GetManager()->GetUser(pPlayer->GetPlayerIndex()))
@@ -111,17 +107,17 @@ bool AlwaysHaveHighSpeed()
 
 bool AlwaysHaveInvincibility()
 {
-    return Config::AlwaysHaveInvincibility;
+    return Config::AlwaysHaveInvincibility || DebugMenu::IsNoClip();
 }
 
 bool ControllableBoundAttack()
 {
-    return Config::ControllableBoundAttack;
+    return Config::MovingBounceAttack;
 }
 
 bool ControllableBoundAttack2(PPCCRRegister& cmp)
 {
-    if (Config::ControllableBoundAttack)
+    if (Config::MovingBounceAttack)
         return !cmp.eq;
 
     return cmp.eq;
@@ -149,7 +145,7 @@ bool ControllablePsychoShock()
 
 bool ControllableSpinKick()
 {
-    return Config::ControllableSpinKick;
+    return Config::MovingSpinKick;
 }
 
 bool ControllableTeleportDash()
@@ -194,7 +190,7 @@ bool ControllableTornadoAttack()
 PPC_FUNC_IMPL(__imp__sub_821A1B20);
 PPC_FUNC(sub_821A1B20)
 {
-    if (Config::DisableAmigoChangeCutscenes || PartnerSwap::IsRecent())
+    if (!Config::AmigoCutscenes || PartnerSwap::IsRecent())
         reinterpret_cast<Sonicteam::Player::State::CommonAmigo*>(base + ctx.r3.u32)->m_Time = 0.0f;
 
     __imp__sub_821A1B20(ctx, base);
@@ -202,7 +198,7 @@ PPC_FUNC(sub_821A1B20)
 
 bool DisableAmigoChangeCutscenes()
 {
-    return Config::DisableAmigoChangeCutscenes || PartnerSwap::IsRecent();
+    return !Config::AmigoCutscenes || PartnerSwap::IsRecent();
 }
 
 PPC_FUNC_IMPL(__imp__sub_821B6B20); // Sonicteam::Player::State::ShadowHoming<1>::Update
@@ -303,17 +299,17 @@ void IncreasedHeatKnuckleRange(PPCRegister& f0)
 
 bool MidairControlForMachSpeed()
 {
-    return Config::MidairControlForMachSpeed;
+    return true;
 }
 
 bool MidairControlForSnowboards()
 {
-    return Config::MidairControlForSnowboards;
+    return true;
 }
 
 void RestoreChaosBoostJump(PPCRegister& r10, PPCRegister& r11)
 {
-    if (!Config::RestoreChaosBoostJump)
+    if (!Config::ChaosBoostJump)
         return;
 
     r10.u32 = 1;
@@ -322,7 +318,7 @@ void RestoreChaosBoostJump(PPCRegister& r10, PPCRegister& r11)
 
 void RestoreChainJumpFlips(PPCRegister& r31, PPCRegister& r30, PPCRegister& r11, PPCRegister& f1, PPCRegister& f2, PPCRegister& f3)
 {
-    if (!Config::RestoreChainJumpFlips)
+    if (!Config::ChainJumpFlips)
         return;
 
     struct Message
@@ -371,19 +367,19 @@ void RestoreChainJumpFlips(PPCRegister& r31, PPCRegister& r30, PPCRegister& r11,
 
 bool RestoreChaosSpearFlips()
 {
-    return Config::RestoreChaosSpearFlips;
+    return Config::ChaosSpearFlips;
 }
 
 bool RestoreHomingFlips(PPCCRRegister& cr6)
 {
-    return Config::RestoreHomingFlips
+    return Config::HomingFlips
         ? !cr6.gt
         : !cr6.eq;
 }
 
 bool RestoreHomingGravity(PPCRegister& r1, PPCRegister& r4, PPCRegister& r5)
 {
-    if (!Config::RestoreHomingGravity)
+    if (Config::JumpDashType != EJumpDashType::Curved)
         return false;
 
     const auto pResult = reinterpret_cast<Sonicteam::SoX::Math::Vector*>(g_memory.Translate(r1.u32 + 0x80));
@@ -465,7 +461,7 @@ void RestoreSilverBossThrow(PPCRegister& r12)
 
 bool SlidingAttackRetainsSpeed()
 {
-    return Config::SlidingAttackRetainsSpeed;
+    return Config::SlidingAttackSpeed;
 }
 
 bool UnlimitedSlidingAttack()
@@ -491,12 +487,6 @@ bool UnlockSnowboardControl(PPCRegister& r3)
 PPC_FUNC_IMPL(__imp__sub_82217FC0);
 PPC_FUNC(sub_82217FC0)
 {
-    if (!Config::RestoreSonicActionGauge)
-    {
-        __imp__sub_82217FC0(ctx, base);
-        return;
-    }
-
     const auto pSonicContext = reinterpret_cast<Sonicteam::Player::State::SonicContext*>(base + ctx.r3.u32);
     const auto pSonicGauge = pSonicContext->m_spGauge.get();
 
@@ -548,12 +538,6 @@ PPC_FUNC(sub_82217FC0)
 PPC_FUNC_IMPL(__imp__sub_82218068);
 PPC_FUNC(sub_82218068)
 {
-    if (!Config::RestoreSonicActionGauge)
-    {
-        __imp__sub_82217FC0(ctx, base);
-        return;
-    }
-
     const auto pSonicContext = reinterpret_cast<Sonicteam::Player::State::SonicContext*>(base + ctx.r3.u32);
     const auto pSonicGauge = pSonicContext->m_spGauge.get();
     const auto deltaTime = ctx.f1.f64;
@@ -605,9 +589,6 @@ PPC_FUNC(sub_8223F360)
 
     __imp__sub_8223F360(ctx, base);
 
-    if (!Config::RestoreSonicActionGauge)
-        return;
-
     if (pSonicGauge->m_Green == 0.0f)
         pSonicGauge->m_Green = pLuaSystem->GetReal("c_gauge_green");
 
@@ -643,7 +624,7 @@ void SonicGauge_FixGemSprite(PPCRegister& r)
 
 void SonicGauge_FixFlags(PPCRegister& r3, PPCRegister& r31)
 {
-    if (!Config::RestoreSonicActionGauge || !r3.u32)
+    if (!r3.u32)
         return;
 
     const auto pSonicGauge = reinterpret_cast<Sonicteam::Player::SonicGauge*>(g_memory.Translate(r3.u32));
@@ -710,5 +691,39 @@ bool ControllableHomingRecovery()
 
 bool RestoreHomingSpam()
 {
-    return Config::RestoreHomingSpam;
+    return Config::E3HomingSpam;
+}
+
+static Sonicteam::SoX::Math::Vector* GetVector(uint32_t address)
+{
+    return reinterpret_cast<Sonicteam::SoX::Math::Vector*>(g_memory.Translate(address));
+}
+
+// Moves Shadow in a jump dash, along its direction and as fast as the character already is.
+PPC_FUNC_IMPL(__imp__sub_821F42E8);
+PPC_FUNC(sub_821F42E8)
+{
+    if (Config::JumpDashType != EJumpDashType::Curved || !ctx.r7.u32)
+    {
+        __imp__sub_821F42E8(ctx, base);
+        return;
+    }
+
+    const auto pDirection = GetVector(ctx.r3.u32 + 0x60);
+    const auto pSpeed = GetVector(ctx.r4.u32);
+    const auto direction = *pDirection;
+    const auto speed = *pSpeed;
+    const auto curved = speed + *GetVector(ctx.r5.u32);
+    const auto length = sqrtf(curved.X * curved.X + curved.Y * curved.Y + curved.Z * curved.Z);
+
+    if (length > 0.0f)
+    {
+        *pSpeed = curved;
+        *pDirection = { curved.X / length, curved.Y / length, curved.Z / length, 0.0f };
+    }
+
+    __imp__sub_821F42E8(ctx, base);
+
+    *pSpeed = speed;
+    *pDirection = direction;
 }

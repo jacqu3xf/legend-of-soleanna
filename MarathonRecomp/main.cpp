@@ -1,3 +1,4 @@
+#include <kernel/io/file_system.h>
 #include <stdafx.h>
 #ifdef __x86_64__
 #include <cpuid.h>
@@ -19,6 +20,7 @@
 #endif
 #include <user/paths.h>
 #include <kernel/xdbf.h>
+#include <install/game_builder.h>
 #include <install/installer.h>
 #include <install/update_checker.h>
 #include <os/logger.h>
@@ -59,6 +61,47 @@ void HostStartup()
 }
 
 // Name inspired from nt's entry point
+// Everything that stages need in the middle of playing is in these files. On a hard drive the game would stop for
+// a moment whenever it wants one of them for the first time, so Windows gets them into memory before that.
+void ReadAhead()
+{
+#ifdef _WIN32
+    std::thread([]()
+    {
+        static constexpr const char* FILES[] =
+        {
+            "xenon\\archives\\shader.arc", "win32\\archives\\sprite.arc", "win32\\archives\\particle_data.arc", "win32\\archives\\player_sonic.arc",
+            "win32\\archives\\player_shadow.arc", "win32\\archives\\player_silver.arc", "win32\\archives\\player_tails.arc", "win32\\archives\\player_knuckles.arc",
+            "win32\\archives\\player_amy.arc", "win32\\archives\\player_rouge.arc", "win32\\archives\\player_omega.arc", "win32\\archives\\player_blaze.arc",
+            "xenon\\archives\\enemy.arc", "win32\\archives\\enemy_data.arc", "xenon\\archives\\object.arc", "xenon\\archives\\sound.arc", "xenon\\archives\\human.arc"
+        };
+
+        // Windows lets everything else go first.
+        SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
+
+        std::vector<char> buffer(1024 * 1024);
+        const auto start = std::chrono::steady_clock::now();
+        uint64_t total{};
+
+        for (const auto pFile : FILES)
+        {
+            MEMORYSTATUSEX memory{ .dwLength = sizeof(memory) };
+
+            // Not when the memory is needed for something else.
+            if (!GlobalMemoryStatusEx(&memory) || memory.ullAvailPhys < 3ull * 1024 * 1024 * 1024)
+                break;
+
+            std::ifstream file(FileSystem::ResolvePath(std::string("game:\\") + pFile, true), std::ios::binary);
+
+            while (file.read(buffer.data(), buffer.size()) || file.gcount())
+                total += file.gcount();
+        }
+
+        LOGFN("[Files] {} MB read ahead in {:.1f} s", total / 1000000, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+    }).detach();
+#endif
+}
+
 void KiSystemStartup()
 {
     if (g_memory.base == nullptr)
@@ -173,55 +216,10 @@ void init()
 }
 #endif
 
-#ifdef _WIN32
-// --add-dlc <folder> <where to>: unpacks all DLC in a folder without showing anything, for the launcher.
-static int AddDLC()
-{
-    int count{};
-    const auto pArguments = CommandLineToArgvW(GetCommandLineW(), &count);
-
-    if (count < 4)
-        return 2;
-
-    Journal journal;
-    Installer::Sources sources;
-    Installer::Input input;
-    std::set<DLC> found;
-
-    for (auto& [path, dlc] : Installer::findDLC(pArguments[2]))
-    {
-        if (found.insert(dlc).second)
-            input.dlcSources.push_back(path);
-    }
-
-    if (input.dlcSources.empty())
-    {
-        puts("No episodes of Sonic the Hedgehog (2006) were found in that folder.");
-        return 3;
-    }
-
-    if (!Installer::parseSources(input, journal, sources) || !Installer::install(sources, pArguments[3], false, journal, std::chrono::seconds(0), []() { return true; }))
-    {
-        Installer::rollback(journal);
-        puts(journal.lastErrorMessage.c_str());
-        return 4;
-    }
-
-    return 0;
-}
-#endif
-
 int main(int argc, char *argv[])
 {
 #ifdef _WIN32
     timeBeginPeriod(1);
-
-    if (argc > 1 && strcmp(argv[1], "--add-dlc") == 0)
-    {
-        const auto result = AddDLC();
-        fflush(stdout);
-        std::_Exit(result);
-    }
 #endif
 
     os::process::CheckConsole();
@@ -320,9 +318,13 @@ int main(int argc, char *argv[])
     // the patches also change data that isn't part of the recompiled code.
     const auto patchedModulePath = GetGamePath() / "patched" / "default.xex";
     const bool usePatchedModule = std::filesystem::exists(patchedModulePath);
-    bool runInstallerWizard = forceInstaller || forceDLCInstaller || !isGameInstalled;
+    bool runInstallerWizard = forceInstaller || forceDLCInstaller || !isGameInstalled || !GameBuilder::IsGameReady(GetGamePath());
     if (runInstallerWizard)
     {
+        // The installer is always a window. The setting for the game stays as it is.
+        const auto isFullscreen = Config::Fullscreen.Value;
+        Config::Fullscreen = false;
+
         if (!Video::CreateHostDevice(sdlVideoDriver, graphicsApiRetry))
         {
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GameWindow::GetTitle(), Localise("Video_BackendError").c_str(), GameWindow::s_pWindow);
@@ -331,8 +333,13 @@ int main(int argc, char *argv[])
 
         ImFontAtlasSnapshot::Init(true);
 
-        if (!InstallerWizard::Run(GetGamePath(), isGameInstalled && forceDLCInstaller))
-            std::_Exit(0);
+        InstallerWizard::Run(GetGamePath());
+
+        Config::Fullscreen = isFullscreen;
+        Config::Save();
+
+        // The game starts the next time, with its own code loaded.
+        std::_Exit(0);
     }
 
     // ModLoader::Init();
@@ -344,13 +351,10 @@ int main(int argc, char *argv[])
 
     uint32_t entry = LdrLoadModule(modulePath);
 
-    if (!runInstallerWizard)
+    if (!Video::CreateHostDevice(sdlVideoDriver, graphicsApiRetry))
     {
-        if (!Video::CreateHostDevice(sdlVideoDriver, graphicsApiRetry))
-        {
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GameWindow::GetTitle(), Localise("Video_BackendError").c_str(), GameWindow::s_pWindow);
-            std::_Exit(1);
-        }
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GameWindow::GetTitle(), Localise("Video_BackendError").c_str(), GameWindow::s_pWindow);
+        std::_Exit(1);
     }
 
     LOGN_WARNING("Start Guest Thread");

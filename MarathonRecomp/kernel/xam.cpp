@@ -140,6 +140,16 @@ void XamRegisterContent(uint32_t type, const std::string_view name, const std::s
     XamRegisterContent(data, root);
 }
 
+void XamSelectSave(const std::filesystem::path& file)
+{
+    constexpr auto NAME = "SonicNextSaveData.bin";
+
+    gContentRegistry[XCONTENTTYPE_SAVEDATA - 1].erase(StringHash(NAME));
+
+    if (std::filesystem::exists(file))
+        XamRegisterContent(XCONTENTTYPE_SAVEDATA, NAME, (const char*)(file.parent_path().u8string().c_str()));
+}
+
 void XamNotifyEnqueueEvent(uint32_t dwId, uint32_t dwParam)
 {
     for (const auto& listener : gListeners)
@@ -290,7 +300,9 @@ uint32_t XamInputGetState(uint32_t userIndex, uint32_t flags, XAMINPUT_STATE* st
 
     HID::GetState(userIndex, state);
 
-    DebugMenu::FilterInput(state->Gamepad);
+    // The places for the other three controllers are empty.
+    if (userIndex == 0)
+        DebugMenu::FilterInput(state->Gamepad);
 
     ByteSwapInplace(state->Gamepad.wButtons);
     ByteSwapInplace(state->Gamepad.sThumbLX);
@@ -512,7 +524,7 @@ uint32_t XamContentCreateEx(uint32_t dwUserIndex, const char* szRootName, const 
 
             if (pContentData->dwContentType == XCONTENTTYPE_SAVEDATA)
             {
-                rootPath = GetSavePath(true);
+                rootPath = GetSaveFilePath(true).parent_path();
             }
             else if (pContentData->dwContentType == XCONTENTTYPE_DLC)
             {
@@ -527,7 +539,7 @@ uint32_t XamContentCreateEx(uint32_t dwUserIndex, const char* szRootName, const 
             XamRegisterContent(*pContentData, root);
 
             std::error_code ec;
-            std::filesystem::create_directory(rootPath, ec);
+            std::filesystem::create_directories(rootPath, ec);
 
             XamRootCreate(szRootName, root);
         }

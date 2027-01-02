@@ -203,69 +203,23 @@ void CommonMenu::Draw()
                 descBoundsMin.y + ((descBoundsMax.y - descBoundsMin.y) / 2) - (descSize.y / 2)
             };
 
+            auto descScrollGap = Scale(110, true);
+            auto isDescLooping = false;
+
             if (descSize.x > descBoundsWidth)
             {
-                auto descScrollMax = descSize.x - (descBoundsWidth - descFadeScale * 2);
+                // The text goes round: it comes in again on the right after a gap.
+                auto descScrollLength = descSize.x + descScrollGap;
                 auto descScrollSpeed = Scale(150, true);
-                auto descScrollDelay = 1.2f;
+                auto horz = -m_inputListener.RightStickX;
 
-                if (descScrollMax > 0.0f)
-                {
-                    auto horz = -m_inputListener.RightStickX;
+                if (fabs(horz) > 0.25f)
+                    m_descScrollOffset += horz * descScrollSpeed * 2.0f * AppMarathonRecomp::ms_DeltaTime;
+                else if ((m_descScrollTimer += AppMarathonRecomp::ms_DeltaTime) >= 1.2f)
+                    m_descScrollOffset += descScrollSpeed * AppMarathonRecomp::ms_DeltaTime;
 
-                    if (fabs(horz) > 0.25f)
-                    {
-                        m_isDescManualScrolling = true;
-                        m_descScrollOffset += horz * descScrollSpeed * AppMarathonRecomp::ms_DeltaTime;
-                    }
-                    else if (m_isDescManualScrolling && fabs(horz) <= 0.25f)
-                    {
-                        m_isDescScrolling = false;
-                        m_isDescManualScrolling = false;
-                        m_descScrollTimer = 0.0f;
-                        m_descScrollDirection = horz > 0.0f ? 1.0f : -1.0f;
-                    }
-
-                    if (!m_isDescManualScrolling)
-                    {
-                        if (!m_isDescScrolling)
-                        {
-                            m_descScrollTimer += AppMarathonRecomp::ms_DeltaTime;
-
-                            if (m_descScrollTimer >= descScrollDelay)
-                                m_isDescScrolling = true;
-                        }
-
-                        if (m_isDescScrolling)
-                        {
-                            m_descScrollOffset += descScrollSpeed * m_descScrollDirection * AppMarathonRecomp::ms_DeltaTime;
-
-                            if (m_descScrollOffset >= descScrollMax)
-                            {
-                                m_isDescScrolling = false;
-                                m_descScrollOffset = descScrollMax;
-                                m_descScrollTimer = 0.0f;
-                                m_descScrollDirection = -1.0f;
-                            }
-                            else if (m_descScrollOffset <= 0.0f)
-                            {
-                                m_isDescScrolling = false;
-                                m_descScrollOffset = 0;
-                                m_descScrollTimer = 0.0f;
-                                m_descScrollDirection = 1.0f;
-                            }
-                        }
-                    }
-
-                    m_descScrollOffset = std::clamp(m_descScrollOffset, 0.0f, descScrollMax);
-                }
-                else
-                {
-                    m_isDescScrolling = false;
-                    m_descScrollOffset = 0.0f;
-                    m_descScrollTimer = 0.0f;
-                    m_descScrollDirection = 1.0f;
-                }
+                m_descScrollOffset = fmodf(m_descScrollOffset + descScrollLength, descScrollLength);
+                isDescLooping = true;
 
                 m_descPos.x = (descBoundsMin.x + descFadeScale) - m_descScrollOffset;
             }
@@ -281,6 +235,9 @@ void CommonMenu::Draw()
 
             // Draw description.
             DrawInterpolatedText(g_pFntRodin, descFontSize, m_descPos, IM_COL32(255, 255, 255, Lerp(0, 255, descAlphaMotionTime)), Description.data(), &interpData);
+
+            if (isDescLooping)
+                DrawInterpolatedText(g_pFntRodin, descFontSize, { m_descPos.x + descSize.x + descScrollGap, m_descPos.y }, IM_COL32(255, 255, 255, Lerp(0, 255, descAlphaMotionTime)), Description.data(), &interpData);
 
             // Draw left text cover.
             drawList->AddImage(g_upTexMainMenu1.get(), { 0.0f, textCoverCornerLeftMin.y }, { textCoverCornerLeftMin.x + textCoverCornerUVCompensation, textCoverCornerLeftMax.y }, GET_UV_COORDS(textCoverCornerExtendUVs), textCoverColour);

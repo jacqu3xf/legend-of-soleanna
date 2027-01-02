@@ -4,7 +4,7 @@
 
 ### Sonic the Hedgehog (2006) with the Legacy of Solaris mod, running natively on Windows
 
-![Status](https://img.shields.io/badge/status-in%20development-D4A42C?style=for-the-badge&labelColor=07101f)
+![Status](https://img.shields.io/badge/status-beta-D4A42C?style=for-the-badge&labelColor=07101f)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-1E6FD9?style=for-the-badge&labelColor=07101f)
 [![Checksums](https://img.shields.io/badge/checksums-SHA--256-2EA043?style=for-the-badge&labelColor=07101f)](#checksums-sha-256)
 [![License](https://img.shields.io/badge/license-GPL--3.0-C62A14?style=for-the-badge&labelColor=07101f)](COPYING)
@@ -19,21 +19,28 @@
 ## Features
 
 - **Legacy of Solaris as a native PC game**, with Khronos, Complete Physics Overhaul and Physics Companion. No emulator.
-- **Character switching.** When a partner is with you, press **LB** (L1) to play as them, right away and without a cutscene. Press it again for the next one. In the air, the switch happens when you land. The new character says one of their own lines from the game. *Finished and being tested, it comes with the first release.*
+- **Character switching.** When a partner is with you, press **LB** (L1) to play as them, right away and without a cutscene. Press it again for the next one. In the air, the switch happens when you land. The new character says one of their own lines from the game.
+- **Coloured UI.** The display, the action gauge and the loading screens take the colours of the character you play.
 - **PC options from Marathon Recompiled**: higher resolutions and frame rates, ultrawide, anti-aliasing, better shadows, and controller, keyboard and mouse support.
-- **Extras**: unlimited lives, skipping the logos and title screen and a debug menu.
+- **Debug menu** (F5, or both sticks at once): a small menu at the side that works while you play. Cheats, no clip, model swap with guests and super forms, enemies and partners to spawn, a free camera and animations.
+- **Four saves.** Pick where a new game is saved, and which save you go on with.
+- **Side stories and extras.** Finish a main story to open episodes for Tails, Knuckles, Amy, Rouge, Omega and Blaze, and to fight all its bosses in a row.
+- **Level select** in the debug menu: start any stage, boss battle, hub world or mission with any character. Your story save stays as it is.
+- **Installer** in the style of the game, in six languages and with keyboard, mouse and controller support. It is the same program as the game: the first start installs it, every start after that plays it.
+- **Game Room** in the extras, open from the start: moves, looks, the camera, subtitles, unlimited lives and the debug menu with its level select. [What each switch does](docs/GAME_ROOM.md)
 
 > [!NOTE]
 > More QOL and additional togglable features are being worked on.
 
 ## How it works
 
-- **Dumped ISO of your '06 game** You need a normal ISO of the Xbox 360 version. 
+- **Dumped ISO of your '06 game.** You need a normal ISO of the Xbox 360 version.
 - **The mods are added on your PC.** Setup takes the files from your game, adds Khronos, Complete Physics Overhaul, Physics Companion and Legacy of Solaris on top, and puts the result in a new folder. Your own files are only read.
-- **The program is built on your PC.** Marathon Recompiled translates the game's Xbox 360 code into a Windows program. Some of these mods change that code, so the program has to be made again with the mods in it. The setup needs Microsoft's build tools and can take a while.
+- **The game code is converted on your PC.** Marathon Recompiled translates the game's Xbox 360 code into Windows code. Some of these mods change that code, so it has to be made again with the mods in it. Everything needed for that comes with the download, and you don't have to install any other tools. It takes a few minutes.
 - **Nothing from SEGA or the mods is in this repository.**
 
-The launcher then starts *Legend of Soleanna* (Sonic '06 with Legacy of Solaris) if you wish to play a more 1:1 recomp version of '06, please visit the Marathon Recompilation Github. Each has its own saves and settings.
+> [!NOTE]
+> **Legend of Soleanna Recompiled is not Marathon Recompiled.** This one is always Sonic '06 *with Legacy of Solaris*. If you want the original game as a native PC game, please use [Marathon Recompiled](https://github.com/sonicnext-dev/MarathonRecomp). Each has its own saves and settings.
 
 ## Install
 
@@ -44,16 +51,23 @@ This isn't meant to outdo the people behind Marathon Recompiled or Legacy of Sol
 > [!WARNING]
 > **We do not support piracy.** No game or mod files are included. You need your own legally acquired copy of the game, and the mods from their authors. Please don't ask for or share game files here.
 
-Windows 10 or 11 only for now.
+**[Download the latest version](https://github.com/jacqu3xf/legend-of-soleanna/releases/latest)** for Windows 10 or 11. What's new is in the [change log](CHANGELOG.md).
 
-**There is no download yet.** The launcher is still being worked on. Until it's ready, you can build the game yourself (see [Without the launcher](#without-the-launcher)). This is what the launcher will do:
+<div align="center"><img src="docs/images/installer.png" alt="The installer" width="720"></div>
 
-| Step | What you do | What the launcher does |
-| :-- | :-- | :-- |
-| **1.&nbsp;Game** | Choose your ISO of the Xbox 360 version, or the `game` folder of an existing Marathon Recompiled | Reads the files from it |
-| **2.&nbsp;Mods** | Download them from their authors' pages | Finds them in your Downloads folder and unpacks them |
-| **3.&nbsp;Tools** | Allow the installation of Microsoft's free C++ build tools (several GB) | Installs them, and Git if it's missing |
-| **4.&nbsp;Build** | Take a break | Puts everything together and builds the game |
+1. **Make a new folder for your files**, for example `Soleanna files`, and put these in it:
+   - your ISO of the Xbox 360 version
+   - the five downloads of [the mods](#the-mods). Leave them as they are, don't extract them
+   - your DLC files, if you have them
+2. Extract the download of this project into **another** new folder and start **Legend of Soleanna**.
+3. Choose your language, then **Add Folder** and the folder with your files. Everything that is found lights up. *Need the mods?* opens the pages of the mods.
+4. Choose **Next** and take a short break, while the game is put together.
+5. When it's done, start **Legend of Soleanna** again. Now it's the game.
+
+> [!NOTE]
+> **Linux is experimental.** There is no native version. The Windows download may run through Proton, but this hasn't been tested yet. If the installer doesn't find your mods, extract the downloads with your system's archive tool first and add the folder they are in.
+
+The episodes (DLC) are optional: the whole story, all characters, Legacy of Solaris and even Boss Attack work without them. They add the Very Hard missions and Team Attack Amigo.
 
 ### The mods
 
@@ -66,17 +80,17 @@ Windows 10 or 11 only for now.
 
 All of them have [checksums](#checksums-sha-256) below, so you can see if you have the tested versions.
 
-### Without the launcher
+### Build it yourself
 
 Install [Git](https://git-scm.com/) and [Visual Studio 2022](https://visualstudio.microsoft.com/downloads/) with *Desktop development with C++*, *C++ Clang Compiler for Windows* and *C++ CMake tools for Windows*. Extract all mods into one folder, open PowerShell and run these, with your own folders in the last line:
 
 ```powershell
-git clone https://github.com/jacqu3xf/legend-of-soleanna-recompiled.git
-cd legend-of-soleanna-recompiled
+git clone https://github.com/jacqu3xf/legend-of-soleanna.git
+cd legend-of-soleanna
 powershell -ExecutionPolicy Bypass -File .\setup.ps1 -Game "D:\Sonic06\game" -Mods "D:\Sonic06\mods"
 ```
 
-When it's done, start `Play\Legend of Soleanna.exe`. Keep your `game` folder where it is, because the finished game uses it.
+When it's done, start `Play\MarathonRecomp.exe`. Keep your `game` folder where it is, because the finished game uses it.
 
 ## Checksums (SHA-256)
 
@@ -103,9 +117,9 @@ A checksum is a file's fingerprint: if it's the same, the file is the same, down
 
 The first four are the `.rar` files from GameBanana. A newer version of a mod has a different checksum. It isn't broken, but it hasn't been tested here and may not build.
 
-**The launcher**
+**The installer**
 
-There is no download yet. Every release will have the SHA-256 of its zip on the release page and in a `.sha256` file next to it. If yours is different, delete it and download it again.
+Every release has the SHA-256 of its zip on the release page and in a `.sha256` file next to it. If yours is different, delete it and download it again.
 
 **How to check a file**
 
@@ -119,22 +133,24 @@ Capital or small letters make no difference.
 
 ## Status
 
-Early and unfinished. Automated tests stress tests town-missions / levels / bosses and looks for crashes, but most of them haven't been played through yet. Setup has only been tried on one PC so far and several containers. Multiplayer doesn't work, which is a known limit of the mods. High resolution textures and mutiplayer are planned.
+This is a beta. Automated tests start every stage, town mission and boss and look for crashes, but most of them haven't been played through yet. Setup has only been tried on one PC so far and several containers. Multiplayer doesn't work, which is a known limit of the mods. High resolution textures and multiplayer are planned.
 
-**Found a problem?** [Open an issue](https://github.com/jacqu3xf/legend-of-soleanna-recompiled/issues) and say where you were and what happened. If the game had a problem, attach the newest file from its `logs` folder. If setup stopped, add the last lines of `setup.log`. Please don't report problems with this fork to the Marathon Recompiled or mod teams, and don't attach game or mod files.
+**Found a problem?** [Open an issue](https://github.com/jacqu3xf/legend-of-soleanna/issues) and say where you were and what happened. If the game had a problem, attach the newest file from the `logs` folder next to the game. If the installation stopped, add the last lines of `install.log`. Please don't report problems with this fork to the Marathon Recompiled or mod teams, and don't attach game or mod files.
 
 ## Credits
 
-- [Marathon Recompiled](https://github.com/sonicnext-dev/MarathonRecomp) and [its contributors](https://github.com/sonicnext-dev/MarathonRecomp#credits), who made the PC port this is built on. The character pictures in the launcher come from its setup.
+- [Marathon Recompiled](https://github.com/sonicnext-dev/MarathonRecomp) and [its contributors](https://github.com/sonicnext-dev/MarathonRecomp#credits), who made the PC port this is built on. The installer's look, pictures and sounds come from its setup too.
 - JotaroPowered, Lost Legacy Team and [all contributors](https://github.com/lost-legacy-team/LoS-Mod_Files_X#contributors) for Legacy of Solaris
 - GordinRamsay for Khronos, Complete Physics Overhaul and Physics Companion
+- Hotline Sehwani & SilverIceSound for *Result & Chill Lofi*, the music in the installer
 - SEGA and Sonic Team for the original game
+- **SlickTVO**, creator of Legend of Soleanna Recompiled
 
 Not affiliated with or endorsed by any of them. If you made one of these mods and have a question or an objection, please open an issue.
 
 ### License
 
-The code in this repository is licensed under the [GPL-3.0](COPYING), like Marathon Recompiled. The launcher's Michroma font is under the [SIL Open Font License](launcher/art/Michroma-OFL.txt). Neither covers the game, its characters or the mods.
+The code in this repository is licensed under the [GPL-3.0](COPYING), like Marathon Recompiled. Neither covers the game, its characters or the mods.
 
 ### Support the original creators
 

@@ -20,19 +20,16 @@ static const SoleannaGameLibrary* LoadGameLibrary()
     const auto module = LoadLibraryW(path);
     const auto pLibrary = module ? reinterpret_cast<const SoleannaGameLibrary*>(GetProcAddress(module, "SoleannaGame")) : nullptr;
 
-    // The launcher uses the program without a game to unpack DLC.
-    if (!pLibrary && wcsstr(GetCommandLineW(), L" --add-dlc "))
+    // Without the game, the program is the installer.
+    if (!pLibrary || pLibrary->Version != g_soleannaVersion)
     {
+        // It gets replaced by the installer, so it must not stay open.
+        if (module)
+            FreeLibrary(module);
+
         static PPCFuncMapping s_none[1]{};
         static const SoleannaGameLibrary s_empty{ .pMappings = s_none, .pCoreMappings = s_none };
         return &s_empty;
-    }
-
-    // Runs before main and before there is a log.
-    if (!pLibrary || pLibrary->Version != g_soleannaVersion)
-    {
-        MessageBoxW(nullptr, pLibrary ? L"The game was installed with a different version. Open Setup in the launcher and install it again." : L"The game isn't installed yet. Start the launcher first.", L"Legend of Soleanna", MB_ICONERROR);
-        ExitProcess(1);
     }
 
     memcpy(pLibrary->pFromProgram, g_soleannaFromProgram, g_soleannaFromProgramCount * sizeof(void*));
@@ -45,4 +42,9 @@ const SoleannaGameLibrary& GetGameLibrary()
 {
     static const auto s_pLibrary = LoadGameLibrary();
     return *s_pLibrary;
+}
+
+bool IsGameLibraryReady()
+{
+    return GetGameLibrary().Version == g_soleannaVersion;
 }

@@ -223,11 +223,77 @@ static RenderFormat ConvertDXGIFormat(ddspp::DXGIFormat format)
     }
 }
 
+// Some old pictures store their colours in a way that graphics cards don't know, such as 16 bits without transparency.
+// Turns them into 32 bits per pixel. Returns nothing when there is no need to.
+static std::vector<uint8_t> ConvertOldPicture(const uint8_t* data, size_t dataSize)
+{
+    constexpr size_t HEADER_SIZE = 128;
+    constexpr uint32_t HAS_COLOURS = 0x40;
+    constexpr uint32_t HAS_ALPHA = 0x1;
+
+    uint32_t header[HEADER_SIZE / 4];
+
+    if (dataSize < HEADER_SIZE)
+        return {};
+
+    memcpy(header, data, HEADER_SIZE);
+
+    const auto bytes = header[22] / 8;
+
+    if (!(header[20] & HAS_COLOURS) || bytes < 2 || bytes > 4)
+        return {};
+
+    uint32_t masks[] = { header[23], header[24], header[25], (header[20] & HAS_ALPHA) ? header[26] : 0 };
+
+    if (!masks[0] || !masks[1] || !masks[2])
+        return {};
+
+    const auto count = (dataSize - HEADER_SIZE) / bytes;
+
+    std::vector<uint8_t> result(HEADER_SIZE + count * 4);
+
+    for (size_t i = 0; i < count; i++)
+    {
+        uint32_t pixel{};
+        memcpy(&pixel, data + HEADER_SIZE + i * bytes, bytes);
+
+        const auto get = [&](uint32_t mask) -> uint8_t
+        {
+            const auto shift = std::countr_zero(mask);
+            return uint8_t(uint64_t((pixel & mask) >> shift) * 255 / (mask >> shift));
+        };
+
+        const auto pTarget = result.data() + HEADER_SIZE + i * 4;
+
+        pTarget[0] = get(masks[2]);
+        pTarget[1] = get(masks[1]);
+        pTarget[2] = get(masks[0]);
+        pTarget[3] = masks[3] ? get(masks[3]) : 255;
+    }
+
+    header[5] = header[4] * 4;
+    header[20] = HAS_COLOURS | HAS_ALPHA;
+    header[22] = 32;
+    header[23] = 0x00FF0000;
+    header[24] = 0x0000FF00;
+    header[25] = 0x000000FF;
+    header[26] = 0xFF000000;
+    memcpy(result.data(), header, HEADER_SIZE);
+
+    return result;
+}
+
 static bool LoadTexture(GuestTexture& texture, const uint8_t* data, size_t dataSize, RenderComponentMapping componentMapping)
 {
     ddspp::Descriptor ddsDesc;
     if (ddspp::decode_header((unsigned char *)(data), ddsDesc) != ddspp::Error)
     {
+        if (ddsDesc.format == ddspp::UNKNOWN)
+        {
+            if (const auto converted = ConvertOldPicture(data, dataSize); !converted.empty() && ddspp::decode_header(const_cast<uint8_t*>(converted.data()), ddsDesc) != ddspp::Error && ddsDesc.format != ddspp::UNKNOWN)
+                return LoadTexture(texture, converted.data(), converted.size(), componentMapping);
+        }
+
         RenderTextureDesc desc;
         desc.dimension = ConvertTextureDimension(ddsDesc.type);
         desc.width = ddsDesc.width;
@@ -454,6 +520,87 @@ static void DiffPatchTexture(GuestTexture& texture, const uint8_t* data, uint32_
     }
 }
 
+// The sheet with the life icons has a spare place. People without a picture of their own get a medal there.
+static std::vector<uint8_t> PaintMedal(const uint8_t* data, size_t dataSize)
+{
+    constexpr size_t SIZE = 262272, HEADER = 128;
+    constexpr int WIDTH = 256, CELL = 50, LEFT = 200, TOP = 100, SAMPLES = 4;
+
+    if (dataSize != SIZE)
+        return {};
+
+    uint32_t hash = 2166136261u;
+
+    for (size_t i = 0; i < dataSize; i++)
+        hash = (hash ^ data[i]) * 16777619u;
+
+    if (hash != 3608786465u)
+        return {};
+
+    std::vector<uint8_t> result(data, data + dataSize);
+
+    struct Colour { float R, G, B, A; };
+
+    const auto getColour = [](float x, float y) -> Colour
+    {
+        const auto dx = x - 25.0f, dy = y - 31.0f;
+        const auto distance = sqrtf(dx * dx + dy * dy);
+
+        // A star with five points.
+        const auto angle = atan2f(dx, -dy) + 6.2831853f;
+        const auto part = fabsf(fmodf(angle, 1.2566371f) - 0.6283185f) / 0.6283185f;
+        const auto star = 4.2f + 5.8f * part * part;
+
+        if (distance < star)
+            return { 255, 246, 196, 1 };
+
+        if (distance < 12.0f)
+            return { 236 - dy * 2.5f, 178 - dy * 2.5f, 40, 1 };
+
+        if (distance < 15.5f)
+            return { 255, 222 - dy * 1.5f, 104, 1 };
+
+        if (distance < 17.0f)
+            return { 255, 255, 255, 1 };
+
+        // The ribbon.
+        const auto side = fabsf(dx) - (17.0f - y) * 0.55f;
+
+        if (y > 2.0f && y < 19.0f && side > -1.0f && side < 9.0f)
+            return side > 1.5f && side < 6.5f && y > 3.5f ? Colour{ 42, 92, 226, 1 } : Colour{ 255, 255, 255, 1 };
+
+        return { 0, 0, 0, 0 };
+    };
+
+    for (int y = 0; y < CELL; y++)
+    {
+        for (int x = 0; x < CELL; x++)
+        {
+            Colour sum{};
+
+            for (int i = 0; i < SAMPLES * SAMPLES; i++)
+            {
+                const auto colour = getColour(x + (i % SAMPLES + 0.5f) / SAMPLES, y + (i / SAMPLES + 0.5f) / SAMPLES);
+
+                sum.R += colour.R * colour.A;
+                sum.G += colour.G * colour.A;
+                sum.B += colour.B * colour.A;
+                sum.A += colour.A;
+            }
+
+            const auto pPixel = &result[HEADER + ((TOP + y) * WIDTH + LEFT + x) * 4];
+            const auto count = std::max(sum.A, 1.0f);
+
+            pPixel[0] = uint8_t(std::clamp(sum.B / count, 0.0f, 255.0f));
+            pPixel[1] = uint8_t(std::clamp(sum.G / count, 0.0f, 255.0f));
+            pPixel[2] = uint8_t(std::clamp(sum.R / count, 0.0f, 255.0f));
+            pPixel[3] = uint8_t(sum.A * 255.0f / (SAMPLES * SAMPLES));
+        }
+    }
+
+    return result;
+}
+
 static uint32_t D3DXCreateTextureFromFileInMemoryEx_Impl(
     GuestDevice* pDevice, const void* pSrcData, uint32_t SrcDataSize, uint32_t Width, uint32_t Height, uint32_t Depth,
     uint32_t MipLevels, uint32_t Usage, uint32_t Format, uint32_t Pool, uint32_t Filter, uint32_t MipFilter,
@@ -466,7 +613,9 @@ static uint32_t D3DXCreateTextureFromFileInMemoryEx_Impl(
     if (!texture)
         return D3DXBERR_OUTOFMEMORY;
 
-    if (!LoadTexture(*texture, static_cast<const uint8_t*>(pSrcData), SrcDataSize, {}))
+    const auto medal = PaintMedal(static_cast<const uint8_t*>(pSrcData), SrcDataSize);
+
+    if (!LoadTexture(*texture, medal.empty() ? static_cast<const uint8_t*>(pSrcData) : medal.data(), SrcDataSize, {}))
     {
         g_memory.FreePhysical(texture);
         return D3DXXBERR_INVALIDDATA;

@@ -1,9 +1,11 @@
 #include "installer_wizard.h"
 
+#include <sstream>
 #include <apu/embedded_player.h>
 #include <gpu/video.h>
 #include <gpu/imgui/imgui_snapshot.h>
 #include <hid/hid.h>
+#include <install/game_builder.h>
 #include <install/installer.h>
 #include <locale/locale.h>
 #include <patches/aspect_ratio_patches.h>
@@ -27,6 +29,7 @@
 #include <res/images/installer/install_006.dds.h>
 #include <res/images/installer/install_007.dds.h>
 #include <res/images/installer/install_008.dds.h>
+#include <res/images/installer/install_009.dds.h>
 #include <res/images/common/sonicnext-dev.dds.h>
 #include <res/credits.h>
 
@@ -38,7 +41,7 @@ static constexpr float NAV_BUTTON_MARGIN = 48.0f;
 
 static CommonMenu g_commonMenu{};
 
-static std::array<std::unique_ptr<GuestTexture>, 8> g_installTextures{};
+static std::array<std::unique_ptr<GuestTexture>, 9> g_installTextures{};
 static std::unique_ptr<GuestTexture> g_upTexSonicNextDev{};
 
 static double g_chevronTime{};
@@ -56,6 +59,17 @@ static std::filesystem::path g_installPath{};
 static std::filesystem::path g_gameSourcePath{};
 static std::array<std::filesystem::path, int(DLC::Count)> g_dlcSourcePaths{};
 static std::array<bool, int(DLC::Count)> g_dlcInstalled{};
+static bool g_isGameInstalled{};
+static GameBuilder::Sources g_modSources{};
+static bool g_isNewMod{};
+
+// Looks through the chosen files on a thread of its own, because opening archives takes a moment.
+static std::unique_ptr<HostThread> g_scanThread{};
+static std::atomic<bool> g_isScanFinished{};
+static std::vector<std::filesystem::path> g_scanPlaces{};
+static std::filesystem::path g_scanGame{};
+static std::array<std::filesystem::path, int(DLC::Count)> g_scanDLC{};
+static GameBuilder::Sources g_scanMods{};
 
 static Journal g_installerJournal{};
 static Installer::Sources g_installerSources{};
@@ -71,29 +85,25 @@ static std::atomic<bool> g_installerCancelled{};
 static bool g_installerFailed{};
 static std::string g_installerErrorMessage{};
 
-static std::array<ImVec2, 8> g_installTexturePositions =
-{{
-    { 110.0f,  90.0f }, // Sonic
-    { -20.0f,  90.0f }, // Shadow
-    { 110.0f,  10.0f }, // Silver
-    {  25.0f,  80.0f }, // Tails
-    { 100.0f,  90.0f }, // Rouge
-    { 110.0f,  90.0f }, // Amy
-    { 180.0f, 140.0f }, // Elise
-    {   0.0f, 140.0f }  // Eggman
-}};
-
-static const int g_installTextureIndices[] =
+struct InstallPicture
 {
-    0, // SelectLanguage
-    1, // Introduction
-    0, // SelectGame -- this page doesn't display a character.
-    0, // SelectDLC --- this page doesn't display a character.
-    2, // CheckSpace
-    3, // Installing
-    6, // InstallSucceeded -- force Elise.
-    7  // InstallFailed ----- force Eggman.
+    int Texture;
+    ImVec2 Position;
 };
+
+// The order in which the characters appear.
+static constexpr std::array<InstallPicture, 9> g_installPictures =
+{{
+    { 0, {  90.0f,  90.0f } }, // Sonic
+    { 1, { -20.0f,  90.0f } }, // Shadow
+    { 2, { 100.0f,  10.0f } }, // Silver
+    { 3, {   0.0f,  80.0f } }, // Tails
+    { 6, {  40.0f,  90.0f } }, // Knuckles
+    { 4, {  20.0f,  90.0f } }, // Rouge
+    { 7, {-155.0f, 132.0f } }, // Omega
+    { 8, {  70.0f,  20.0f } }, // Blaze
+    { 5, {  60.0f,  90.0f } }  // Amy
+}};
 
 const char* g_languageText[] =
 {
@@ -115,23 +125,12 @@ const ELanguage g_languageEnum[] =
     ELanguage::Italian
 };
 
-const char* g_dlcText[] =
-{
-    "Sonic Boss Attack",
-    "Shadow Boss Attack",
-    "Silver Boss Attack",
-    "Team Attack Amigo",
-    "Sonic/Very Hard",
-    "Shadow/Very Hard",
-    "Silver/Very Hard",
-};
-
 enum class WizardPage
 {
     SelectLanguage,
     Introduction,
     SelectGame,
-    SelectDLC,
+    GetMods,
     CheckSpace,
     Installing,
     InstallSucceeded,
@@ -149,6 +148,11 @@ static WizardPage g_firstPage{};
 static WizardPage g_currentPage = g_firstPage;
 
 static std::string g_currentMessagePrompt{};
+
+// A short message below the box, which leaves everything else in view.
+static std::string g_banner{};
+static double g_bannerTime{};
+
 static MessagePromptSource g_currentMessagePromptSource{};
 static bool g_currentMessagePromptConfirmation{};
 static int g_currentMessageResult{ -1 };
@@ -158,9 +162,6 @@ static std::atomic<bool> g_currentPickerResultsReady{};
 static std::string g_currentPickerErrorMessage{};
 static std::unique_ptr<HostThread> g_currentPickerThread{};
 
-static bool g_pickerTutorialCleared[2]{};
-static bool g_pickerTutorialTriggered{};
-static bool g_pickerTutorialFolderMode{};
 static bool g_currentPickerVisible{};
 static bool g_currentPickerFolderMode{};
 
@@ -171,6 +172,24 @@ static bool g_currentCursorBack{};
 static std::vector<std::pair<ImVec2, ImVec2>> g_currentCursorRects{};
 
 static std::string g_creditsStr{};
+
+static void SetMusic(bool isOn, float volume)
+{
+    EmbeddedPlayer::s_isMusicOn = isOn;
+    EmbeddedPlayer::s_musicVolume = std::clamp(volume, 0.0f, 1.0f);
+    EmbeddedPlayer::UpdateMusicVolume();
+}
+
+// The music can be changed on every page.
+static void ChangeMusic(int direction)
+{
+    if (direction == 0)
+        SetMusic(!EmbeddedPlayer::s_isMusicOn, EmbeddedPlayer::s_musicVolume);
+    else
+        SetMusic(true, std::round(EmbeddedPlayer::s_musicVolume * 10.0f + direction) / 10.0f);
+
+    Game_PlaySound("move");
+}
 
 class SDLEventListenerForInstaller : public SDLEventListener
 {
@@ -197,6 +216,22 @@ public:
 
         if (!noModals || !HID::IsInputAllowed())
             return false;
+
+        // Any of the usual buttons closes the message.
+        if (!g_banner.empty())
+        {
+            const auto isKey = event->type == SDL_EVENT_KEY_DOWN && (event->key.scancode == SDL_SCANCODE_RETURN || event->key.scancode == SDL_SCANCODE_KP_ENTER || event->key.scancode == SDL_SCANCODE_ESCAPE);
+            const auto isButton = event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && (event->gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH || event->gbutton.button == SDL_GAMEPAD_BUTTON_EAST);
+            const auto isClick = event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && event->button.button == SDL_BUTTON_LEFT;
+
+            if (isKey || isButton || isClick)
+            {
+                g_banner.clear();
+                Game_PlaySound("main_deside");
+            }
+
+            return false;
+        }
 
         constexpr auto axisValueRange = 32767.0f;
         constexpr auto axisTapRange = 0.5f;
@@ -226,6 +261,20 @@ public:
 
                     case SDL_SCANCODE_ESCAPE:
                         g_currentCursorBack = true;
+                        break;
+
+                    case SDL_SCANCODE_M:
+                        ChangeMusic(0);
+                        break;
+
+                    case SDL_SCANCODE_MINUS:
+                    case SDL_SCANCODE_KP_MINUS:
+                        ChangeMusic(-1);
+                        break;
+
+                    case SDL_SCANCODE_EQUALS:
+                    case SDL_SCANCODE_KP_PLUS:
+                        ChangeMusic(1);
                         break;
                 }
 
@@ -258,6 +307,18 @@ public:
 
                     case SDL_GAMEPAD_BUTTON_EAST:
                         g_currentCursorBack = true;
+                        break;
+
+                    case SDL_GAMEPAD_BUTTON_NORTH:
+                        ChangeMusic(0);
+                        break;
+
+                    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+                        ChangeMusic(-1);
+                        break;
+
+                    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+                        ChangeMusic(1);
                         break;
                 }
 
@@ -446,7 +507,7 @@ static void DrawProgressBar(ImVec2 originMin, ImVec2 originMax, float progress)
     auto& res = ImGui::GetIO().DisplaySize;
     auto  drawList = ImGui::GetBackgroundDrawList();
 
-    auto pos = ImVec2(originMin.x - Scale(8, true), originMax.y - Scale(NAV_BUTTON_OFFSET_Y, true));
+    auto pos = ImVec2(originMin.x, originMax.y - Scale(NAV_BUTTON_OFFSET_Y, true));
     auto edgeUVs = PIXELS_TO_UV_COORDS(256, 256, 1, 0, 51, 45);
     auto stretchUVs = PIXELS_TO_UV_COORDS(256, 256, 51, 0, 51, 45);
     auto edgeWidth = Scale(50, true);
@@ -456,7 +517,7 @@ static void DrawProgressBar(ImVec2 originMin, ImVec2 originMax, float progress)
     auto leftEdgeMin = pos;
     auto leftEdgeMax = ImVec2(leftEdgeMin.x + edgeWidth, leftEdgeMin.y + edgeHeight);
     auto stretchMin = ImVec2(leftEdgeMax.x, leftEdgeMin.y);
-    auto stretchMax = ImVec2(stretchMin.x + Scale(400, true), leftEdgeMax.y);
+    auto stretchMax = ImVec2(originMax.x - edgeWidth, leftEdgeMax.y);
     auto rightEdgeMin = ImVec2(stretchMax.x, stretchMin.y);
     auto rightEdgeMax = ImVec2(rightEdgeMin.x + edgeWidth, rightEdgeMin.y + edgeHeight);
 
@@ -500,6 +561,13 @@ static bool ConvertPathSet(const nfdpathset_t *pathSet, std::list<std::filesyste
 
 static void PickerThreadProcess()
 {
+    if (const auto pFolder = std::getenv("SOLEANNA_TEST_FOLDER"); pFolder && *pFolder)
+    {
+        g_currentPickerResults.emplace_back(pFolder);
+        g_currentPickerResultsReady = true;
+        return;
+    }
+
     auto result = NFD_ERROR;
 
     const nfdpathset_t* pathSet;
@@ -555,127 +623,179 @@ static void PickerStart(bool folderMode)
         g_currentPickerThread = std::make_unique<HostThread>("Picker Thread", PickerThreadProcess);
 }
 
-static void PickerShow(bool folderMode)
+static void ScanThread()
 {
-    if (g_pickerTutorialCleared[folderMode])
+    std::vector<std::filesystem::path> mods{};
+
+    const auto isGame = [](const std::filesystem::path& path) { return Installer::parseGame(path); };
+
+    for (const auto& place : g_scanPlaces)
     {
-        PickerStart(folderMode);
+        std::error_code ec;
+
+        if (!std::filesystem::is_directory(place, ec))
+        {
+            if (isGame(place))
+                g_scanGame = place;
+            else if (const auto dlc = Installer::parseDLC(place); dlc != DLC::Unknown)
+                g_scanDLC[DLCIndex(dlc)] = place;
+            else
+                mods.push_back(place);
+
+            continue;
+        }
+
+        mods.push_back(place);
+
+        if (isGame(place))
+            g_scanGame = place;
+
+        std::filesystem::recursive_directory_iterator it(place, std::filesystem::directory_options::skip_permission_denied, ec);
+
+        for (; !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
+        {
+            std::error_code fileError;
+            const auto isFolder = it->is_directory(fileError);
+
+            if (it.depth() >= 2)
+                it.disable_recursion_pending();
+
+            auto extension = it->path().extension().string();
+            std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return char(tolower(c)); });
+
+            if (g_scanGame.empty() && (isFolder ? std::filesystem::exists(it->path() / "default.xex", fileError) : extension == ".iso") && isGame(it->path()))
+                g_scanGame = it->path();
+        }
+
+        for (const auto& [path, dlc] : Installer::findDLC(place))
+            g_scanDLC[DLCIndex(dlc)] = path;
     }
-    else
+
+    if (!mods.empty())
+        GameBuilder::FindMods(mods, g_scanMods);
+
+    g_isScanFinished = true;
+}
+
+static void ScanStart(std::list<std::filesystem::path>& places)
+{
+    if (g_scanThread || places.empty())
+        return;
+
+    g_scanPlaces.assign(places.begin(), places.end());
+    g_scanGame.clear();
+    g_scanDLC.fill({});
+    g_scanMods.clear();
+    g_isScanFinished = false;
+    g_scanThread = std::make_unique<HostThread>("Scan Thread", ScanThread);
+}
+
+static void ScanCheckResults()
+{
+    if (!g_scanThread || !g_isScanFinished)
+        return;
+
+    g_scanThread->Join();
+    g_scanThread.reset();
+
+    auto isFound = false;
+
+    if (!g_scanGame.empty())
     {
-        g_currentMessagePrompt = Localise(folderMode ? "Installer_Message_FolderPickerTutorial" : "Installer_Message_FilePickerTutorial");
-        g_currentMessagePromptConfirmation = false;
-        g_pickerTutorialTriggered = true;
-        g_pickerTutorialFolderMode = folderMode;
+        g_gameSourcePath = g_scanGame;
+        isFound = true;
+    }
+
+    for (size_t i = 0; i < g_scanDLC.size(); i++)
+    {
+        if (g_scanDLC[i].empty())
+            continue;
+
+        g_dlcSourcePaths[i] = g_scanDLC[i];
+        isFound = true;
+    }
+
+    for (const auto& [name, path] : g_scanMods)
+    {
+        g_modSources[name] = path;
+        g_isNewMod = true;
+        isFound = true;
+    }
+
+    Game_PlaySound(isFound ? "main_deside" : "cannot_deside");
+
+    if (!isFound)
+    {
+        g_banner = Localise("Installer_Message_NothingFound");
+        g_bannerTime = ImGui::GetTime();
     }
 }
 
-static bool ParseSourcePaths(std::list<std::filesystem::path> &paths)
+static bool HasAllMods()
 {
-    assert((g_currentPage == WizardPage::SelectGame) || (g_currentPage == WizardPage::SelectDLC));
+    return std::all_of(std::begin(GameBuilder::Mods), std::end(GameBuilder::Mods), [](const GameBuilder::Mod& mod) { return g_modSources.contains(mod.Key); });
+}
 
-    constexpr auto failedPathLimit = 5;
-    auto isFailedPathsOverLimit = false;
-
-    std::list<std::filesystem::path> failedPaths{};
-
-    if (g_currentPage == WizardPage::SelectGame)
-    {
-        for (const auto& path : paths)
-        {
-            if (Installer::parseGame(path))
-            {
-                g_gameSourcePath = path;
-            }
-            else if (failedPaths.size() < failedPathLimit)
-            {
-                failedPaths.push_back(path);
-            }
-            else
-            {
-                isFailedPathsOverLimit = true;
-            }
-        }
-    }
-    else if (g_currentPage == WizardPage::SelectDLC)
-    {
-        for (const auto& path : paths)
-        {
-            if (std::filesystem::is_directory(path))
-            {
-                auto dlcs = Installer::findDLC(path);
-
-                for (const auto& [dlcPath, dlc] : dlcs)
-                    g_dlcSourcePaths[DLCIndex(dlc)] = dlcPath;
-            }
-            else
-            {
-                auto dlc = Installer::parseDLC(path);
-
-                if (dlc != DLC::Unknown)
-                {
-                    g_dlcSourcePaths[DLCIndex(dlc)] = path;
-                }
-                else if (failedPaths.size() < failedPathLimit)
-                {
-                    failedPaths.push_back(path);
-                }
-                else
-                {
-                    isFailedPathsOverLimit = true;
-                }
-            }
-        }
-    }
-
-    if (!failedPaths.empty())
-    {
-        std::stringstream stringStream{};
-
-        stringStream << Localise("Installer_Message_InvalidFilesList") << std::endl;
-
-        for (const auto& path : failedPaths)
-        {
-            std::u8string filenameU8 = path.filename().u8string();
-            stringStream << std::endl << "- " << Truncate(std::string(filenameU8.begin(), filenameU8.end()), 32, true, true);
-        }
-
-        if (isFailedPathsOverLimit)
-            stringStream << std::endl << "- [...]";
-
-        g_currentMessagePrompt = stringStream.str();
-        g_currentMessagePromptConfirmation = false;
-    }
-
-    return failedPaths.empty();
+static bool IsBuildNeeded()
+{
+    return g_isNewMod || !GameBuilder::IsGameReady(g_installPath);
 }
 
 static void InstallerThread()
 {
-    auto result = Installer::install(g_installerSources, g_installPath, false, g_installerJournal, std::chrono::seconds(1),
-    //
-        [&]()
+    const auto isCopying = g_installerSources.game != nullptr || !g_installerSources.dlc.empty();
+    const auto isBuilding = IsBuildNeeded();
+    const auto copyShare = !isBuilding ? 1.0f : isCopying ? 0.15f : 0.0f;
+
+    // If user is being asked for confirmation on cancelling the installation, halt the installer from progressing further.
+    // If they have confirmed it, return false to indicate the installer should fail and stop.
+    const auto onProgress = [](float ratio)
+    {
+        g_installerProgressRatioTarget = ratio;
+        g_installerHalted.wait(true);
+        return !g_installerCancelled.load();
+    };
+
+    auto result = true;
+
+    if (isCopying)
+    {
+        result = Installer::install(g_installerSources, g_installPath, false, g_installerJournal, std::chrono::seconds(isBuilding ? 0 : 1),
+            [&]() { return onProgress(copyShare * float(double(g_installerJournal.progressCounter) / double(std::max<uint64_t>(g_installerJournal.progressTotal, 1)))); });
+
+        if (!result)
+            g_installerErrorMessage = g_installerJournal.lastErrorMessage;
+    }
+
+    if (result && isBuilding)
+    {
+        g_installerErrorMessage.clear();
+        result = GameBuilder::Build(g_installPath, g_modSources, [&](float ratio) { return onProgress(copyShare + (1.0f - copyShare) * ratio); }, g_installerErrorMessage);
+
+        // What a stopped installation leaves behind. Its programs need a moment to close their files.
+        for (int i = 0; !result && i < 20; i++)
         {
-            g_installerProgressRatioTarget = float(double(g_installerJournal.progressCounter) / double(g_installerJournal.progressTotal));
+            std::error_code ec, partialError;
+            std::filesystem::remove_all(g_installPath / "mod.partial", partialError);
+            std::filesystem::remove_all(g_installPath / "build", ec);
 
-            // If user is being asked for confirmation on cancelling
-            // the installation, halt the installer from progressing further.
-            g_installerHalted.wait(true);
+            if (!ec && !partialError)
+                break;
 
-            // If user has confirmed they wish to cancel the
-            // installation, return false to indicate the installer
-            // should fail and stop.
-            return !g_installerCancelled.load();
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
-    );
+    }
 
     if (!result)
     {
         g_installerFailed = true;
-        g_installerErrorMessage = g_installerJournal.lastErrorMessage;
 
-        // Delete all files that were copied.
-        Installer::rollback(g_installerJournal);
+        if (g_installerCancelled)
+            g_installerErrorMessage = Localise("Installer_Message_Cancelled");
+
+        // Delete all files that were copied, unless only the mods were the problem. Then they don't have to be copied again.
+        if (g_installerCancelled || g_installerJournal.lastResult != Journal::Result::Success)
+            Installer::rollback(g_installerJournal);
     }
 
     g_installerFinished = true;
@@ -706,15 +826,22 @@ static bool InstallerParseSources(std::string &errorMessage)
         g_installerAvailableSize = spaceInfo.available;
 
     Installer::Input installerInput{};
-    installerInput.gameSource = g_gameSourcePath;
 
-    for (auto& path : g_dlcSourcePaths)
+    if (!g_isGameInstalled)
+        installerInput.gameSource = g_gameSourcePath;
+
+    for (size_t i = 0; i < g_dlcSourcePaths.size(); i++)
     {
-        if (path.empty())
-            continue;
-
-        installerInput.dlcSources.push_back(path);
+        if (!g_dlcSourcePaths[i].empty() && !g_dlcInstalled[i])
+            installerInput.dlcSources.push_back(g_dlcSourcePaths[i]);
     }
+
+    g_installerJournal = {};
+    g_installerSources = {};
+
+    // Only the game code has to be made again.
+    if (installerInput.gameSource.empty() && installerInput.dlcSources.empty())
+        return true;
 
     auto sourcesParsed = Installer::parseSources(installerInput, g_installerJournal, g_installerSources);
 
@@ -732,9 +859,10 @@ static void CheckCancelAction()
 
     if (g_currentPage == WizardPage::InstallSucceeded)
     {
-        // Nothing to back out on this page.
+        LeaveInstallerWizard();
         return;
     }
+
     if (g_currentPage == WizardPage::Installing && g_installerCancelled)
     {
         // Installer's already been cancelled,
@@ -761,6 +889,10 @@ static void CheckCancelAction()
         // Indicate to the installer that all progress should
         // stop until the user confirms if they wish to cancel.
         g_installerHalted = true;
+    }
+    else if (g_currentPage == WizardPage::CheckSpace)
+    {
+        SetCurrentPage(WizardPage::SelectGame);
     }
     else if (int(g_currentPage) > 0)
     {
@@ -815,13 +947,6 @@ static void DrawMessagePrompt()
                     LeaveInstallerWizard(true);
                 }
             }
-            else if (g_currentPage == WizardPage::SelectDLC)
-            {
-                // If user confirms the message prompt that
-                // they wish to skip installing the DLC, proceed
-                // to the next step.
-                SetCurrentPage(WizardPage::CheckSpace);
-            }
         }
 
         if (g_currentMessagePromptSource == MessagePromptSource::Back)
@@ -853,16 +978,6 @@ static void PickerDrawForeground()
     drawList->AddRectFilled({ 0.0f, 0.0f }, ImGui::GetIO().DisplaySize, IM_COL32(0, 0, 0, 190));
 }
 
-static void PickerCheckTutorial()
-{
-    if (!g_pickerTutorialTriggered || !g_currentMessagePrompt.empty())
-        return;
-
-    PickerStart(g_pickerTutorialFolderMode);
-
-    g_pickerTutorialTriggered = false;
-}
-
 static void PickerCheckResults()
 {
     if (!g_currentPickerResultsReady)
@@ -875,8 +990,7 @@ static void PickerCheckResults()
         g_currentPickerErrorMessage.clear();
     }
 
-    if (!g_currentPickerResults.empty() && ParseSourcePaths(g_currentPickerResults))
-        g_pickerTutorialCleared[g_pickerTutorialFolderMode] = true;
+    ScanStart(g_currentPickerResults);
 
     g_currentPickerResultsReady = false;
     g_currentPickerVisible = false;
@@ -884,33 +998,38 @@ static void PickerCheckResults()
 
 static void DrawLeftImage()
 {
-    // Don't display character renders at game and DLC
+    // Don't display character renders at the file
     // select pages, as we draw the sources on the left side.
-    if (g_currentPage == WizardPage::SelectGame || g_currentPage == WizardPage::SelectDLC)
+    if (g_currentPage == WizardPage::SelectGame || g_currentPage == WizardPage::GetMods)
         return;
 
-    auto& res = ImGui::GetIO().DisplaySize;
-    auto  drawList = ImGui::GetBackgroundDrawList();
-    auto  installTextureIndex = g_installTextureIndices[int(g_currentPage)];
-
-    // Cycle through the available images while time passes during installation.
-    if (g_currentPage == WizardPage::Installing)
-    {
-        constexpr auto installSpeed = 1.0 / 15.0;
-        auto installTime = (ImGui::GetTime() - g_installerStartTime) * installSpeed;
-
-        installTextureIndex += int(installTime);
-    }
-
-    auto pTexture = g_installTextures[installTextureIndex % g_installTextures.size()].get();
-
     constexpr float imageSize = 1000.0f;
+    constexpr auto showTime = 7.0;
+    constexpr auto changeTime = 0.6;
 
-    auto pos = g_installTexturePositions[installTextureIndex % g_installTextures.size()];
-    auto min = ImVec2(g_aspectRatioOffsetX + Scale(pos.x, true), g_aspectRatioOffsetY + Scale(pos.y, true));
-    auto max = ImVec2(min.x + Scale(imageSize, true), min.y + Scale(imageSize, true));
+    auto drawList = ImGui::GetBackgroundDrawList();
 
-    drawList->AddImage(pTexture, min, max, { 0, 0 }, { 1, 1 }, IM_COL32(255, 255, 255, std::lround(140.0 * g_alphaMotion)));
+    const auto draw = [&](size_t index, float offset, double alpha)
+    {
+        const auto& [texture, pos] = g_installPictures[index];
+        const auto min = ImVec2(g_aspectRatioOffsetX + Scale(pos.x + offset, true), g_aspectRatioOffsetY + Scale(pos.y, true));
+        const auto max = ImVec2(min.x + Scale(imageSize, true), min.y + Scale(imageSize, true));
+
+        drawList->AddImage(g_installTextures[texture].get(), min, max, { 0, 0 }, { 1, 1 }, IM_COL32(255, 255, 255, std::lround(235.0 * g_alphaMotion * alpha)));
+    };
+
+    const auto count = g_installPictures.size();
+
+    // The characters take turns, and the next one pushes the last one out.
+    const auto time = std::max(ImGui::GetTime() - g_appearTime, 0.0);
+    const auto turn = size_t(time / showTime);
+    const auto motion = std::min((time - turn * showTime) / changeTime, 1.0);
+    const auto smooth = motion * motion * (3.0 - 2.0 * motion);
+
+    if (turn > 0 && motion < 1.0)
+        draw((turn - 1) % count, float(-160.0 * smooth), 1.0 - smooth);
+
+    draw(turn % count, turn > 0 ? float(160.0 * (1.0 - smooth)) : 0.0f, turn > 0 ? smooth : 1.0);
 }
 
 static std::string& GetWizardText(WizardPage page)
@@ -919,8 +1038,8 @@ static std::string& GetWizardText(WizardPage page)
     {
         case WizardPage::SelectLanguage:   return Localise("Installer_Page_SelectLanguage");
         case WizardPage::Introduction:     return Localise("Installer_Page_Introduction");
-        case WizardPage::SelectGame:       return Localise("Installer_Page_SelectGame");
-        case WizardPage::SelectDLC:        return Localise("Installer_Page_SelectDLC");
+        case WizardPage::SelectGame:       return Localise(g_scanThread ? "Installer_Page_Scanning" : (g_isGameInstalled || !g_gameSourcePath.empty()) && HasAllMods() ? "Installer_Page_AllFound" : "Installer_Page_SelectGame");
+        case WizardPage::GetMods:          return Localise("Installer_Page_GetMods");
         case WizardPage::CheckSpace:       return Localise("Installer_Page_CheckSpace");
         case WizardPage::Installing:       return Localise("Installer_Page_Installing");
         case WizardPage::InstallSucceeded: return Localise("Installer_Page_InstallSucceeded");
@@ -930,45 +1049,40 @@ static std::string& GetWizardText(WizardPage page)
     return g_localeMissing;
 }
 
-static bool DrawButton(ImVec2 pos, const char* text, bool& isHovered, bool isEnabled, bool isDefault = false)
+static constexpr float ROW_HEIGHT = 45.0f;
+
+// The same box for the buttons and for everything that is needed, with the text in its middle.
+static void DrawRow(ImVec2 min, ImVec2 max, const char* text, ImU32 colour, ImU32 textColour)
 {
-    auto& res = ImGui::GetIO().DisplaySize;
-    auto  drawList = ImGui::GetBackgroundDrawList();
+    auto drawList = ImGui::GetBackgroundDrawList();
 
     auto edgeUVs = PIXELS_TO_UV_COORDS(256, 256, 1, 0, 51, 45);
     auto stretchUVs = PIXELS_TO_UV_COORDS(256, 256, 51, 0, 51, 45);
-    auto width = Scale(50, true);
-    auto height = Scale(45, true);
-    auto colourMotion = isHovered && isEnabled ? 255 : 0;
-    auto colour = IM_COL32(colourMotion, colourMotion, colourMotion, 245 * g_alphaMotion);
-    auto fadeColour = IM_COL32(colourMotion, colourMotion, colourMotion, 45 * g_alphaMotion);
+    auto edgeWidth = Scale(50, true);
 
-    auto edgeMin = ImVec2(pos.x - Scale(8, true), pos.y);
-    auto edgeMax = ImVec2(edgeMin.x + width, edgeMin.y + height);
-    auto stretchMin = ImVec2(edgeMax.x, edgeMin.y);
-    auto stretchMax = ImVec2(res.x, edgeMax.y);
-    auto fadeMin = ImVec2(stretchMax.x - ((stretchMax.x - edgeMin.x) / 2), stretchMax.y);
-    auto fadeMax = stretchMax;
+    drawList->AddImage(g_upTexMainMenu8.get(), min, { min.x + edgeWidth, max.y }, GET_UV_COORDS(edgeUVs), colour);
+    drawList->AddImage(g_upTexMainMenu8.get(), { min.x + edgeWidth, min.y }, { max.x - edgeWidth, max.y }, GET_UV_COORDS(stretchUVs), colour);
+    AddImageFlipped(g_upTexMainMenu8.get(), { max.x - edgeWidth, min.y }, max, GET_UV_COORDS(edgeUVs), colour, true);
 
-    SetHorizontalGradient(fadeMin, fadeMax, colour, fadeColour);
-    drawList->AddImage(g_upTexMainMenu8.get(), edgeMin, edgeMax, GET_UV_COORDS(edgeUVs), colour);
-    drawList->AddImage(g_upTexMainMenu8.get(), stretchMin, stretchMax, GET_UV_COORDS(stretchUVs), colour);
-    ResetGradient();
+    const auto textSize = g_pFntRodin->CalcTextSizeA(g_fntRodinSize, FLT_MAX, 0, text);
 
-    auto textPos = ImVec2(edgeMin.x + Scale(51, true), edgeMin.y + Scale(8, true));
+    drawList->AddText(g_pFntRodin, g_fntRodinSize, { std::round((min.x + max.x - textSize.x) / 2), std::round((min.y + max.y - textSize.y) / 2 - Scale(1, true)) }, textColour, text);
+}
 
-    auto textColour = isEnabled
-        ? IM_COL32(255, 255, 255, 255 * g_alphaMotion)
-        : IM_COL32(137, 137, 137, 255 * g_alphaMotion);
+static bool DrawButton(ImVec2 min, const char* text, bool& isHovered, bool isEnabled, bool isDefault = false)
+{
+    const auto max = ImVec2(ImGui::GetIO().DisplaySize.x - g_horzCentre - g_aspectRatioNarrowMargin - Scale(38, true), min.y + Scale(ROW_HEIGHT, true));
+    const auto isLit = isHovered && isEnabled;
+    const auto colour = isLit ? IM_COL32(255, 255, 255, 245 * g_alphaMotion) : IM_COL32(0, 0, 0, 200 * g_alphaMotion);
 
-    drawList->AddText(g_pFntRodin, g_fntRodinSize, textPos, textColour, text);
+    DrawRow(min, max, text, colour, isEnabled ? IM_COL32(255, 255, 255, 255 * g_alphaMotion) : IM_COL32(137, 137, 137, 255 * g_alphaMotion));
 
     if (isHovered && g_alphaMotion >= 1.0f)
-        DrawArrowCursor({ edgeMin.x + Scale(8, true), edgeMin.y + Scale(9, true) }, g_cursorArrowsTime, true, false);
+        DrawArrowCursor({ min.x + Scale(14, true), min.y + Scale(9, true) }, g_cursorArrowsTime, false, true);
 
     auto isPressed = false;
 
-    isHovered = PushCursorRect(edgeMin, fadeMax, isPressed, isDefault);
+    isHovered = PushCursorRect(min, max, isPressed, isDefault);
 
     if (isPressed)
         Game_PlaySound(isEnabled ? "main_deside" : "cannot_deside");
@@ -976,33 +1090,50 @@ static bool DrawButton(ImVec2 pos, const char* text, bool& isHovered, bool isEna
     return isEnabled && isPressed;
 }
 
-static void DrawSource(ImVec2 pos, const char* text, bool isEnabled)
+// A dim pill, which becomes solid and gets a check mark when its files are there.
+static void DrawSource(ImVec2 min, const char* text, bool isFound, double& foundTime)
 {
-    auto& res = ImGui::GetIO().DisplaySize;
-    auto  drawList = ImGui::GetBackgroundDrawList();
+    auto drawList = ImGui::GetBackgroundDrawList();
 
-    auto selectedUVs = PIXELS_TO_UV_COORDS(1024, 1024, 443, 524, 560, 47);
-    auto unselectedUVs = PIXELS_TO_UV_COORDS(1024, 1024, 443, 579, 560, 47);
-    auto categoryWidth = Scale(560, true);
-    auto categoryHeight = Scale(47, true);
-    auto colour = IM_COL32(255, 255, 255, 255 * g_alphaMotion);
+    if (!isFound)
+        foundTime = 0;
+    else if (foundTime == 0)
+        foundTime = ImGui::GetTime();
 
-    ImVec2 categoryMin = { pos.x + Scale(42, true), pos.y + Scale(147, true) };
-    ImVec2 categoryMax = { categoryMin.x + categoryWidth, categoryMin.y + categoryHeight };
+    const auto alpha = float(g_alphaMotion);
+    const auto light = isFound ? float(std::clamp((ImGui::GetTime() - foundTime) / 0.35, 0.0, 1.0)) : 0.0f;
+    const auto max = ImVec2(min.x + Scale(564, true), min.y + Scale(ROW_HEIGHT, true));
+    const auto round = (max.y - min.y) / 2;
+    const auto centreY = (min.y + max.y) / 2;
 
-    SetHorizontalGradient(categoryMin, categoryMax, colour, IM_COL32_WHITE_TRANS);
-    drawList->AddImage(g_upTexMainMenu7.get(), categoryMin, categoryMax, GET_UV_COORDS(isEnabled ? selectedUVs : unselectedUVs));
-    ResetGradient();
+    drawList->AddRectFilled(min, max, IM_COL32(0, 14, 44, 150 * alpha), round);
 
-    drawList->AddText(g_pFntRodin, g_fntRodinSize, { categoryMin.x + Scale(129, true), categoryMin.y + Scale(6, true) }, colour, text);
-
-    if (isEnabled && g_currentMessagePrompt.empty())
+    if (light > 0.0f)
     {
-        auto cursorOffsetX = Scale(80, true);
-        auto cursorOffsetY = Scale(8, true);
-
-        DrawArrowCursor({ categoryMin.x + cursorOffsetX, categoryMin.y + cursorOffsetY }, 0, false, true);
+        SetHorizontalGradient(min, max, IM_COL32(0, 92, 255, 255 * alpha * light), IM_COL32(40, 190, 255, 255 * alpha * light));
+        drawList->AddRectFilled(min, max, IM_COL32_WHITE, round);
+        ResetGradient();
     }
+
+    drawList->AddRect(min, max, IM_COL32(110, 200, 255, (70 + 185 * light) * alpha), round, 0, Scale(1.5f, true));
+
+    // The place for the check mark.
+    const auto centre = ImVec2(min.x + Scale(30, true), centreY);
+    const auto radius = Scale(11, true);
+
+    drawList->AddCircleFilled(centre, radius, IM_COL32(255, 255, 255, 255 * alpha * light), 32);
+    drawList->AddCircle(centre, radius, IM_COL32(255, 255, 255, (90 + 165 * light) * alpha), 32, Scale(1.5f, true));
+
+    if (light > 0.0f)
+    {
+        const std::array<ImVec2, 3> points = {{ { centre.x - radius * 0.5f, centre.y }, { centre.x - radius * 0.12f, centre.y + radius * 0.4f }, { centre.x + radius * 0.52f, centre.y - radius * 0.4f } }};
+
+        drawList->AddPolyline(points.data(), int(points.size()), IM_COL32(0, 92, 255, 255 * alpha * light), 0, Scale(3, true));
+    }
+
+    const auto textSize = g_pFntRodin->CalcTextSizeA(g_fntRodinSize, FLT_MAX, 0, text);
+
+    drawList->AddText(g_pFntRodin, g_fntRodinSize, { min.x + Scale(58, true), std::round(centreY - textSize.y / 2 - Scale(1, true)) }, IM_COL32(255, 255, 255, (120 + 135 * light) * alpha), text);
 }
 
 static ImVec2 GetNavButtonPosition(ImVec2 originMin, ImVec2 originMax, int index)
@@ -1012,54 +1143,186 @@ static ImVec2 GetNavButtonPosition(ImVec2 originMin, ImVec2 originMax, int index
 
 static void DrawSelectLanguagePage(ImVec2 originMin, ImVec2 originMax)
 {
-    auto languageBtnIdx = 5;
+    static std::array<bool, std::size(g_languageEnum)> s_isHovered{};
 
-    for (auto& language : g_languageEnum)
+    for (size_t i = 0; i < std::size(g_languageEnum); i++)
     {
-        auto isHovered = Config::Language == language;
-        auto isPressed = DrawButton(GetNavButtonPosition(originMin, originMax, languageBtnIdx), g_languageText[int(language) - 1], isHovered, true);
+        const auto language = g_languageEnum[i];
+        const auto pos = GetNavButtonPosition(originMin, originMax, int(std::size(g_languageEnum) - 1 - i));
 
-        if (isHovered)
+        // Nothing changes until a language is chosen.
+        if (DrawButton(pos, g_languageText[int(language) - 1], s_isHovered[i], true, Config::Language == language))
         {
             Config::Language = language;
             g_commonMenu.SetTitle(Localise("Installer_Header_Installer"), false);
-        }
-
-        if (isPressed)
             SetCurrentPage(WizardPage::Introduction);
-
-        languageBtnIdx--;
+        }
     }
 }
 
-static void DrawSourcePickerPage(ImVec2 min, ImVec2 max, ImVec2 originMin, ImVec2 originMax)
+// Everything that is needed, and what has been found already.
+static void DrawSources(ImVec2 min)
 {
-    if (g_currentPage == WizardPage::SelectGame)
-    {
-        DrawSource(min, Localise("Installer_Step_Game").c_str(), !g_gameSourcePath.empty());
-    }
-    else if (g_currentPage == WizardPage::SelectDLC)
-    {
-        auto offsetY = 0.0f;
+    const auto hasGame = g_isGameInstalled || !g_gameSourcePath.empty();
+    const auto step = Scale(NAV_BUTTON_MARGIN, true);
 
-        for (int i = 0; i < 7; i++)
-        {
-            DrawSource({ min.x, min.y + offsetY }, g_dlcText[i], !g_dlcSourcePaths[i].empty() || g_dlcInstalled[i]);
-            offsetY += Scale(NAV_BUTTON_MARGIN, true);
-        }
+    // In the middle of the left half, next to the box on the right.
+    min.x += Scale(38, true);
+    min.y += Scale(135 + (405 - NAV_BUTTON_MARGIN * (std::size(GameBuilder::Mods) + 1) - ROW_HEIGHT) / 2, true);
+
+    static std::array<double, std::size(GameBuilder::Mods) + 2> s_foundTimes{};
+    size_t row{};
+
+    DrawSource(min, Localise("Installer_Step_Game").c_str(), hasGame, s_foundTimes[row++]);
+
+    for (const auto& mod : GameBuilder::Mods)
+    {
+        min.y += step;
+        DrawSource(min, mod.Name, g_modSources.contains(mod.Key), s_foundTimes[row++]);
     }
+
+    int episodeCount{};
+
+    for (size_t i = 0; i < g_dlcSourcePaths.size(); i++)
+        episodeCount += !g_dlcSourcePaths[i].empty() || g_dlcInstalled[i];
+
+    min.y += step;
+    DrawSource(min, fmt::format("DLC ({}/{}) - {}", episodeCount, g_dlcSourcePaths.size(), Localise("Installer_Optional")).c_str(), episodeCount > 0, s_foundTimes[row++]);
+}
+
+// Between the box and the buttons at the bottom, so that nothing is covered.
+static void DrawBanner()
+{
+    if (g_banner.empty())
+        return;
+
+    auto drawList = ImGui::GetBackgroundDrawList();
+
+    const auto motion = float(std::clamp((ImGui::GetTime() - g_bannerTime) / 0.2, 0.0, 1.0));
+    const auto& button = Localise("Common_OK");
+    const auto buttonSize = g_pFntRodin->CalcTextSizeA(g_fntRodinSize, FLT_MAX, 0, button.c_str());
+    const auto textSize = g_pFntRodin->CalcTextSizeA(g_fntRodinSize, FLT_MAX, 0, g_banner.c_str());
+    const auto height = Scale(46, true);
+    const auto buttonWidth = buttonSize.x + Scale(56, true);
+    const auto width = textSize.x + Scale(56, true) + buttonWidth;
+    const auto min = ImVec2((ImGui::GetIO().DisplaySize.x - width) / 2, g_vertCentre + Scale(549 + 10 * (1.0f - motion), true));
+    const auto max = ImVec2(min.x + width, min.y + height);
+    const auto buttonMin = ImVec2(max.x - buttonWidth, min.y);
+    const auto isHovered = ImGui::IsMouseHoveringRect(buttonMin, max, false);
+
+    drawList->AddRectFilled(min, max, IM_COL32(0, 14, 44, 240 * motion), height / 2);
+    drawList->AddRectFilled(buttonMin, max, isHovered ? IM_COL32(40, 190, 255, 255 * motion) : IM_COL32(0, 92, 255, 255 * motion), height / 2);
+    drawList->AddRect(min, max, IM_COL32(110, 200, 255, 255 * motion), height / 2, 0, Scale(1.5f, true));
+    drawList->AddText(g_pFntRodin, g_fntRodinSize, { min.x + Scale(28, true), std::round((min.y + max.y - textSize.y) / 2 - Scale(1, true)) }, IM_COL32(255, 255, 255, 255 * motion), g_banner.c_str());
+    drawList->AddText(g_pFntRodin, g_fntRodinSize, { buttonMin.x + (buttonWidth - buttonSize.x) / 2, std::round((min.y + max.y - buttonSize.y) / 2 - Scale(1, true)) }, IM_COL32(255, 255, 255, 255 * motion), button.c_str());
+}
+
+static void DrawSourcePickerPage(ImVec2 min, ImVec2 originMin, ImVec2 originMax)
+{
+    DrawSources(min);
 
     static auto s_isAddFilesHovered = false;
     static auto s_isAddFolderHovered = false;
+    static auto s_isGetModsHovered = false;
 
-    auto isAddFilesPressed = DrawButton(GetNavButtonPosition(originMin, originMax, 2), Localise("Installer_Button_AddFiles").c_str(), s_isAddFilesHovered, true);
-    auto isAddFolderPressed = DrawButton(GetNavButtonPosition(originMin, originMax, 1), Localise("Installer_Button_AddFolder").c_str(), s_isAddFolderHovered, true);
+    const auto isReady = g_scanThread == nullptr;
 
-    if (isAddFilesPressed)
-        PickerShow(false);
+    if (DrawButton(GetNavButtonPosition(originMin, originMax, 3), Localise("Installer_Button_AddFolder").c_str(), s_isAddFolderHovered, isReady, true))
+        PickerStart(true);
 
-    if (isAddFolderPressed)
-        PickerShow(true);
+    if (DrawButton(GetNavButtonPosition(originMin, originMax, 2), Localise("Installer_Button_AddFiles").c_str(), s_isAddFilesHovered, isReady))
+        PickerStart(false);
+
+    if (DrawButton(GetNavButtonPosition(originMin, originMax, 1), Localise("Installer_Button_GetMods").c_str(), s_isGetModsHovered, isReady))
+        SetCurrentPage(WizardPage::GetMods);
+}
+
+static void DrawGetModsPage(ImVec2 min, ImVec2 originMin, ImVec2 originMax)
+{
+    DrawSources(min);
+
+    static std::array<bool, std::size(GameBuilder::Mods)> s_isHovered{};
+    auto index = 4;
+
+    for (size_t i = 0; i < std::size(GameBuilder::Mods); i++)
+    {
+        // Two of them are on the same page.
+        if (i > 0 && strcmp(GameBuilder::Mods[i].Link, GameBuilder::Mods[i - 1].Link) == 0)
+            continue;
+
+        const auto name = i == 0 ? std::string("Khronos + Khronos Resources") : std::string(GameBuilder::Mods[i].Name);
+
+        if (DrawButton(GetNavButtonPosition(originMin, originMax, index--), name.c_str(), s_isHovered[i], true, i == 0))
+            SDL_OpenURL(GameBuilder::Mods[i].Link);
+    }
+}
+
+static void DrawMusicControl()
+{
+    if (!g_currentMessagePrompt.empty() || g_currentPickerVisible)
+        return;
+
+    auto drawList = ImGui::GetBackgroundDrawList();
+
+    static auto s_isDragging = false;
+
+    const auto isOn = EmbeddedPlayer::s_isMusicOn;
+    const auto volume = EmbeddedPlayer::s_musicVolume;
+    const auto fontSize = Scale(20, true);
+    const auto boxMin = ImVec2(g_horzCentre + g_aspectRatioNarrowMargin + Scale(134, true), ImGui::GetIO().DisplaySize.y - g_vertCentre - Scale(104, true));
+    const auto boxMax = ImVec2(boxMin.x + Scale(340, true), boxMin.y + Scale(44, true));
+    const auto centreY = (boxMin.y + boxMax.y) / 2;
+    const auto& label = Localise("Installer_Music");
+    const auto labelSize = g_pFntRodin->CalcTextSizeA(fontSize, FLT_MAX, 0, label.c_str());
+    const auto pos = ImVec2(boxMin.x + Scale(24, true), std::round(centreY - labelSize.y / 2 - Scale(1, true)));
+    const auto labelMax = ImVec2(pos.x + labelSize.x, pos.y + labelSize.y);
+    const auto barHeight = Scale(14, true);
+    const auto barMin = ImVec2(labelMax.x + Scale(20, true), centreY - barHeight / 2);
+    const auto barMax = ImVec2(boxMax.x - Scale(26, true), barMin.y + barHeight);
+    const auto margin = Scale(12, true);
+
+    const auto isLabelHovered = ImGui::IsMouseHoveringRect({ pos.x - margin, pos.y - margin * 0.5f }, labelMax, false);
+    const auto isBarHovered = ImGui::IsMouseHoveringRect({ barMin.x - margin, barMin.y - margin }, { barMax.x + margin, barMax.y + margin }, false);
+
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+    {
+        if (isLabelHovered)
+            ChangeMusic(0);
+
+        s_isDragging = isBarHovered;
+    }
+
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        s_isDragging = false;
+
+    if (s_isDragging)
+        SetMusic(true, std::round((ImGui::GetIO().MousePos.x - barMin.x - barHeight / 2) / (barMax.x - barMin.x - barHeight) * 20.0f) / 20.0f);
+
+    const auto alpha = float(g_alphaMotion);
+    const auto colour = isLabelHovered ? IM_COL32(110, 240, 255, 255 * alpha) : IM_COL32(255, 255, 255, (isOn ? 255 : 150) * alpha);
+    const auto round = (boxMax.y - boxMin.y) / 2;
+
+    drawList->AddRectFilled(boxMin, boxMax, IM_COL32(0, 14, 44, 225 * alpha), round);
+    drawList->AddRect(boxMin, boxMax, IM_COL32(70, 150, 235, 200 * alpha), round, 0, Scale(1.5f, true));
+    drawList->AddText(g_pFntRodin, fontSize, pos, colour, label.c_str());
+
+    // A pill that fills up, with a knob at its end.
+    const auto radius = barHeight / 2;
+    const auto value = isOn ? volume : 0.0f;
+    const auto knobX = std::lerp(barMin.x + radius, barMax.x - radius, value);
+
+    drawList->AddRectFilled(barMin, barMax, IM_COL32(28, 62, 118, 255 * alpha), radius);
+
+    if (value > 0.0f)
+    {
+        const auto fillMax = ImVec2(knobX + radius, barMax.y);
+
+        SetHorizontalGradient(barMin, barMax, IM_COL32(0, 92, 255, 255 * alpha), IM_COL32(70, 235, 255, 255 * alpha));
+        drawList->AddRectFilled(barMin, fillMax, IM_COL32_WHITE, radius);
+        ResetGradient();
+    }
+
+    drawList->AddCircleFilled({ knobX, centreY }, radius + Scale(isBarHovered || s_isDragging ? 4 : 2.5f, true), IM_COL32(255, 255, 255, (isOn ? 255 : 150) * alpha), 32);
 }
 
 static void DrawInstallingPage(ImVec2 originMin, ImVec2 originMax)
@@ -1095,29 +1358,28 @@ static void DrawInstallSucceededPage(ImVec2 originMin, ImVec2 originMax, ImVec2 
     auto marqueeTextMin = ImVec2(originMin.x, marqueeTextPos.y);
     auto marqueeTextMax = ImVec2(originMax.x, originMax.y);
 
-    // NOTE (Hyper): shifting the first four rows of pixels out of view
-    // fixes a dark line appearing at the top of the logo, along with a
-    // couple chunks being taken away towards the upper right.
-    //
-    // This issue seems to occur a lot with various other textures,
-    // needing at least one or two pixels shifted right or down to
-    // prevent this error. Weird.
-    auto imageUVs = PIXELS_TO_UV_COORDS(5243, 450, 0, 4, 5243, 446);
+    const auto imageWidth = Scale(540, true);
+    const auto imageHeight = imageWidth * 1800.0f / 20970.0f;
+    const auto time = ImGui::GetTime() - g_installerEndTime;
 
-    auto imageWidth = Scale(524, true);
-    auto imageHeight = Scale(45, true);
-    auto imageRegionMin = ImVec2(originMin.x, originMin.y + descriptionTextSize.y);
-    auto imageRegionMax = ImVec2(originMax.x, originMax.y - (marqueeTextMax.y - marqueeTextMin.y));
+    // It slides in, and a light runs over it every few seconds.
+    const auto motion = float(std::clamp((time - 0.3) / 0.6, 0.0, 1.0));
+    const auto smooth = motion * motion * (3.0f - 2.0f * motion);
+    const auto regionTop = originMin.y + descriptionTextSize.y;
+    const auto imageMin = ImVec2((originMin.x + originMax.x - imageWidth) / 2 + Scale(120, true) * (1.0f - smooth), (regionTop + marqueeTextMin.y - imageHeight) / 2);
+    const auto light = float(fmod(std::max(time - 1.0, 0.0), 4.0) / 1.1) * 1.4f - 0.2f;
 
-    auto imageMin = ImVec2
-    (
-        /* X */ imageRegionMin.x + ((imageRegionMax.x - imageRegionMin.x) / 2) - (imageWidth / 2),
-        /* Y */ imageRegionMin.y + ((imageRegionMax.y - imageRegionMin.y) / 2) - (imageHeight / 2)
-    );
+    constexpr int STRIPS = 96;
 
-    auto imageMax = ImVec2(imageMin.x + imageWidth, imageMin.y + imageHeight);
+    for (int i = 0; i < STRIPS; i++)
+    {
+        const auto left = float(i) / STRIPS;
+        const auto right = float(i + 1) / STRIPS;
+        const auto distance = std::min(std::abs(left - light) / 0.12f, 1.0f);
+        const auto shade = std::lerp(255.0f, 228.0f, distance * distance * (3.0f - 2.0f * distance));
 
-    drawList->AddImage(g_upTexSonicNextDev.get(), imageMin, imageMax, GET_UV_COORDS(imageUVs), IM_COL32_WHITE);
+        drawList->AddImage(g_upTexSonicNextDev.get(), { imageMin.x + imageWidth * left, imageMin.y }, { imageMin.x + imageWidth * right, imageMin.y + imageHeight }, { left, 0 }, { right, 1 }, IM_COL32(shade, shade, shade, 255 * smooth * g_alphaMotion));
+    }
 
     SetHorizontalMarqueeFade(marqueeTextMin, marqueeTextMax, Scale(32, true));
     DrawTextWithMarquee(g_pFntRodin, g_fntRodinSize, marqueeTextPos, marqueeTextMin, marqueeTextMax, IM_COL32_WHITE, g_creditsStr.c_str(), g_installerEndTime, 0.8, Scale(250, true));
@@ -1128,28 +1390,25 @@ static void DrawMusicCredits()
 {
     auto drawList = ImGui::GetBackgroundDrawList();
 
-    constexpr auto fadeTime = COMMON_FADE_TIME;
+    // The same size and height as the version on the other side. The spaces of this font are wide.
+    const auto& text = Localise("Installer_MusicCredits");
+    const auto fontSize = Scale(12, true);
+    const auto space = Scale(3.5f, true);
+    const auto colour = IM_COL32(0, 0, 0, 70 * g_alphaMotion);
 
-    // Wait 12 seconds before displaying music credits,
-    // as that's when the main melody begins.
-    constexpr auto fadeInOffset = 738;
-
-    // Wait 10 seconds after fade in before fading out music credits.
-    constexpr auto fadeOutOffset = fadeInOffset + fadeTime + 600;
-
-    auto fadeInMotion = ComputeLinearMotion(g_appearTime, fadeInOffset, fadeTime);
-    auto fadeOutMotion = ComputeLinearMotion(g_appearTime, fadeOutOffset, fadeTime);
-    auto fadeMotion = fadeInMotion - fadeOutMotion;
-    auto fadeAlphaMotion = IM_COL32(0, 0, 0, 70 * fadeMotion);
-
-    auto fontSize = Scale(12, true);
-    auto offsetX = Scale(8, true);
-    auto offsetY = Scale(5, true);
+    auto textX = Scale(8, true);
+    auto textY = ImGui::GetIO().DisplaySize.y - g_pFntNewRodin->CalcTextSizeA(fontSize, FLT_MAX, 0, text.c_str()).y - Scale(5, true);
 
     if (g_aspectRatio < NARROW_ASPECT_RATIO)
-        offsetY += g_vertCentre;
+        textY -= g_vertCentre;
 
-    drawList->AddText(g_pFntNewRodin, fontSize, { offsetX, offsetY }, fadeAlphaMotion, Localise("Installer_MusicCredits").c_str());
+    std::istringstream words(text);
+
+    for (std::string word; words >> word;)
+    {
+        drawList->AddText(g_pFntNewRodin, fontSize, { textX, textY }, colour, word.c_str());
+        textX += g_pFntNewRodin->CalcTextSizeA(fontSize, FLT_MAX, 0, word.c_str()).x + space;
+    }
 }
 
 void InstallerWizard::Init()
@@ -1164,14 +1423,21 @@ void InstallerWizard::Init()
     g_installTextures[5] = LOAD_ZSTD_TEXTURE(g_install_006);
     g_installTextures[6] = LOAD_ZSTD_TEXTURE(g_install_007);
     g_installTextures[7] = LOAD_ZSTD_TEXTURE(g_install_008);
+    g_installTextures[8] = LOAD_ZSTD_TEXTURE(g_install_009);
     g_upTexSonicNextDev  = LOAD_ZSTD_TEXTURE(g_sonicnextdev);
 
     // Add whitespace between credits for marquee.
-    for (int i = 0; i < g_credits.size(); i++)
+
+
+    g_creditsStr.clear();
+
+    for (const auto pName : g_credits)
     {
-        g_creditsStr += g_credits[i];
+        g_creditsStr += pName;
         g_creditsStr += "   ";
     }
+
+    g_creditsStr += "JotaroPowered   Lost Legacy Team   GordinRamsay   SlickTVO";
 }
 
 void InstallerWizard::Draw()
@@ -1207,12 +1473,14 @@ void InstallerWizard::Draw()
     g_commonMenu.Draw();
 
     DrawMusicCredits();
+    DrawMusicControl();
 
     auto containerWidth = Scale(640, true);
     auto containerHeight = Scale(405, true);
     auto containerOffsetY = Scale(135, true);
     auto containerMin = ImVec2(max.x - containerWidth, min.y + containerOffsetY);
     auto containerMax = ImVec2(res.x, containerMin.y + containerHeight);
+    auto containerCentre = (containerMin.x + max.x) / 2;
 
     DrawContainerBox(containerMin, containerMax, g_alphaMotion);
 
@@ -1221,7 +1489,7 @@ void InstallerWizard::Draw()
     auto originMax = ImVec2(max.x - originMargin, containerMax.y - originMargin);
 
     auto text = GetWizardText(g_currentPage);
-    auto textMaxWidth = originMax.x - (g_fntRodinSize / 2.0f) - originMin.x;
+    auto textMaxWidth = originMax.x - originMin.x;
     auto textMargin = 5.0f;
     auto textSize = MeasureCentredParagraph(g_pFntRodin, g_fntRodinSize, textMaxWidth, textMargin, text.c_str());
 
@@ -1231,7 +1499,6 @@ void InstallerWizard::Draw()
     }
     else
     {
-        auto isNavButtonSkip = false;
         auto isNavButtonEnabled = true;
         std::function<void()> navButtonFunction = []() { SetCurrentPage(WizardPage(int(g_currentPage) + 1)); };
 
@@ -1242,50 +1509,35 @@ void InstallerWizard::Draw()
                 break;
 
             case WizardPage::SelectGame:
-                DrawSourcePickerPage(min, max, originMin, originMax);
-                isNavButtonEnabled = !g_gameSourcePath.empty();
-                break;
-
-            case WizardPage::SelectDLC:
             {
-                DrawSourcePickerPage(min, max, originMin, originMax);
+                DrawSourcePickerPage(min, originMin, originMax);
+                isNavButtonEnabled = !g_scanThread && (g_isGameInstalled || !g_gameSourcePath.empty()) && HasAllMods();
 
-                isNavButtonSkip = std::all_of(g_dlcSourcePaths.begin(), g_dlcSourcePaths.end(), [](const std::filesystem::path& path) { return path.empty(); });
-
-                navButtonFunction = [&]()
+                navButtonFunction = []()
                 {
-                    auto isDLCInstallerMode = g_gameSourcePath.empty();
+                    std::string errorMessage{};
 
-                    std::string sourcesErrorMessage{};
-
-                    if (!InstallerParseSources(sourcesErrorMessage))
-                    {
-                        // Some of the sources that were provided to the installer
-                        // are not valid. Restart the file selection process.
-                        std::stringstream stringStream{};
-
-                        stringStream << Localise("Installer_Message_InvalidFiles");
-
-                        if (!sourcesErrorMessage.empty())
-                            stringStream << std::endl << std::endl << sourcesErrorMessage;
-
-                        g_currentMessagePrompt = stringStream.str();
-                        g_currentMessagePromptConfirmation = false;
-
-                        SetCurrentPage(isDLCInstallerMode ? WizardPage::SelectDLC : WizardPage::SelectGame);
-                    }
-                    else if (isNavButtonSkip && isDLCInstallerMode)
-                    {
-                        LeaveInstallerWizard();
-                    }
-                    else
+                    if (InstallerParseSources(errorMessage))
                     {
                         SetCurrentPage(WizardPage::CheckSpace);
+                        return;
                     }
+
+                    // Some of the files can't be used. Choose them again.
+                    g_currentMessagePrompt = Localise("Installer_Message_InvalidFiles");
+                    g_currentMessagePromptConfirmation = false;
+
+                    if (!errorMessage.empty())
+                        g_currentMessagePrompt += "\n\n" + errorMessage;
                 };
 
                 break;
             }
+
+            case WizardPage::GetMods:
+                DrawGetModsPage(min, originMin, originMax);
+                navButtonFunction = []() { SetCurrentPage(WizardPage::SelectGame); };
+                break;
 
             case WizardPage::CheckSpace:
             {
@@ -1323,7 +1575,7 @@ void InstallerWizard::Draw()
                 char requiredSpaceText[128]{};
                 char availableSpaceText[128]{};
 
-                const auto required = getSizeLocale(g_installerSources.totalSize);
+                const auto required = getSizeLocale(g_installerSources.totalSize + (IsBuildNeeded() ? 8ull << 30 : 0));
                 const auto available = getSizeLocale(g_installerAvailableSize);
 
                 snprintf(requiredSpaceText, sizeof(requiredSpaceText), Localise("Installer_Step_RequiredSpace").c_str(), required.c_str());
@@ -1351,26 +1603,41 @@ void InstallerWizard::Draw()
         {
             std::string navButtonText{};
 
-            if (isNavButtonSkip)
-                navButtonText = Localise("Installer_Button_Skip");
+            if (g_currentPage == WizardPage::InstallSucceeded)
+                navButtonText = Localise("Installer_Button_Close");
+            else if (g_currentPage == WizardPage::GetMods)
+                navButtonText = Localise("Installer_Button_Back");
             else
                 navButtonText = Localise("Installer_Button_Next");
 
             static auto s_isNavButtonHovered = false;
 
-            if (DrawButton({ originMin.x, originMax.y - Scale(NAV_BUTTON_OFFSET_Y, true) }, navButtonText.c_str(), s_isNavButtonHovered, isNavButtonEnabled, true) && navButtonFunction)
+            if (DrawButton({ originMin.x, originMax.y - Scale(NAV_BUTTON_OFFSET_Y, true) }, navButtonText.c_str(), s_isNavButtonHovered, isNavButtonEnabled, g_currentPage != WizardPage::SelectGame && g_currentPage != WizardPage::GetMods) && navButtonFunction)
                 navButtonFunction();
         }
     }
 
-    DrawTextParagraph(g_pFntRodin, g_fntRodinSize, textMaxWidth, originMin, textMargin, text.c_str(),
-        [&](const char* str, ImVec2 pos) { DrawTextBasic(g_pFntRodin, g_fntRodinSize, pos, IM_COL32(255, 255, 255, 255 * g_alphaMotion), str); });
+    // The text is in the middle of the space above the buttons.
+    textSize = MeasureCentredParagraph(g_pFntRodin, g_fntRodinSize, textMaxWidth, textMargin, text.c_str());
+
+    auto textBottom = originMax.y - Scale(NAV_BUTTON_OFFSET_Y, true);
+
+    for (const auto& rect : g_currentCursorRects)
+        textBottom = std::min(textBottom, rect.first.y);
+
+    auto textY = g_currentPage == WizardPage::InstallSucceeded
+        ? originMin.y + textSize.y / 2
+        : (containerMin.y + textBottom + Scale(textMargin)) / 2;
+
+    DrawTextParagraph(g_pFntRodin, g_fntRodinSize, textMaxWidth, { containerCentre, textY }, textMargin, text.c_str(),
+        [&](const char* str, ImVec2 pos) { DrawTextBasic(g_pFntRodin, g_fntRodinSize, pos, IM_COL32(255, 255, 255, 255 * g_alphaMotion), str); }, true);
 
     CheckCancelAction();
+    DrawBanner();
     DrawMessagePrompt();
     PickerDrawForeground();
-    PickerCheckTutorial();
     PickerCheckResults();
+    ScanCheckResults();
 }
 
 void InstallerWizard::Shutdown()
@@ -1388,6 +1655,12 @@ void InstallerWizard::Shutdown()
         g_currentPickerThread.reset();
     }
 
+    if (g_scanThread != nullptr)
+    {
+        g_scanThread->Join();
+        g_scanThread.reset();
+    }
+
     // Free the sources.
     g_installerSources.game.reset();
     g_installerSources.dlc.clear();
@@ -1402,20 +1675,61 @@ void InstallerWizard::Shutdown()
     g_upTexSonicNextDev.reset();
 }
 
-bool InstallerWizard::Run(std::filesystem::path installPath, bool skipGame)
+// Automated tests: SOLEANNA_TEST_KEYS="seconds key|seconds key" presses keys, and SOLEANNA_TEST_FOLDER takes the place of the window for choosing a folder.
+static void UpdateTest()
+{
+    static const char* s_pKeys = std::getenv("SOLEANNA_TEST_KEYS");
+
+    if (!s_pKeys || !*s_pKeys)
+        return;
+
+    static const auto s_start = std::chrono::steady_clock::now();
+    const auto time = std::chrono::duration<double>(std::chrono::steady_clock::now() - s_start).count();
+
+    double seconds{};
+    char key[32]{};
+
+    if (sscanf(s_pKeys, "%lf %31[^|]", &seconds, key) != 2 || time < seconds)
+        return;
+
+    // Shows the last page without an installation.
+    if (strcmp(key, "Finish") == 0)
+    {
+        g_installerEndTime = ImGui::GetTime();
+        SetCurrentPage(WizardPage::InstallSucceeded);
+    }
+    else
+    {
+        SDL_Event event{};
+        event.type = SDL_EVENT_KEY_DOWN;
+        event.key.scancode = SDL_GetScancodeFromName(key);
+        SDL_PushEvent(&event);
+    }
+
+    s_pKeys = strchr(s_pKeys, '|');
+
+    if (s_pKeys)
+        s_pKeys++;
+}
+
+bool InstallerWizard::Run(std::filesystem::path installPath)
 {
     g_installPath = installPath;
 
     EmbeddedPlayer::Init();
     NFD_Init();
 
-    if (skipGame)
-    {
-        for (int i = 0; i < int(DLC::Count); i++)
-            g_dlcInstalled[i] = Installer::checkDLCInstall(g_installPath, DLC(i + 1));
+    std::filesystem::path modulePath{};
+    g_isGameInstalled = Installer::checkGameInstall(g_installPath, modulePath);
 
-        g_firstPage = WizardPage::SelectDLC;
-    }
+    for (int i = 0; i < int(DLC::Count); i++)
+        g_dlcInstalled[i] = Installer::checkDLCInstall(g_installPath, DLC(i + 1));
+
+    // The mods of an earlier installation are still there. Then nobody has to look for them again for an update.
+    std::error_code ec;
+
+    if (const auto mods = g_installPath / "data" / "mods"; std::filesystem::exists(mods, ec))
+        GameBuilder::FindMods({ mods }, g_modSources);
 
     SetCurrentPage(g_firstPage);
 
@@ -1433,6 +1747,7 @@ bool InstallerWizard::Run(std::filesystem::path installPath, bool skipGame)
 
         SDL_PumpEvents();
         SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+        UpdateTest();
         GameWindow::Update();
         Video::Present();
     }

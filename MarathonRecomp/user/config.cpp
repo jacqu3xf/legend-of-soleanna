@@ -40,6 +40,18 @@ CONFIG_DEFINE_ENUM_TEMPLATE(ELightDash)
     { "Y", ELightDash::Y }
 };
 
+CONFIG_DEFINE_ENUM_TEMPLATE(EJumpDashType)
+{
+    { "Straight", EJumpDashType::Straight },
+    { "Curved", EJumpDashType::Curved }
+};
+
+CONFIG_DEFINE_ENUM_TEMPLATE(ESubtitleStyle)
+{
+    { "Box", ESubtitleStyle::Box },
+    { "Plain", ESubtitleStyle::Plain }
+};
+
 CONFIG_DEFINE_ENUM_TEMPLATE(SDL_Scancode)
 {
     { "???", SDL_SCANCODE_UNKNOWN },

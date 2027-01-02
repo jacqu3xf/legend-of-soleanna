@@ -4,6 +4,7 @@
 #include <patches/partner_swap.h>
 #include <app.h>
 #include <exports.h>
+#include <unordered_set>
 
 namespace
 {
@@ -20,6 +21,41 @@ namespace
     uint32_t GetType(const Sonicteam::Actor* pActor)
     {
         return *reinterpret_cast<const be<uint32_t>*>(pActor);
+    }
+
+    // The part of a player that lets it run after a leader, or nothing if it doesn't have one.
+    uint8_t* GetFollowing(Sonicteam::Player::Object* pPlayer)
+    {
+        for (auto& spPlugIn : pPlayer->m_PlugIns)
+        {
+            const auto pPlugIn = reinterpret_cast<uint8_t*>(spPlugIn.get());
+
+            if (pPlugIn && *reinterpret_cast<be<uint32_t>*>(pPlugIn) == 0x820105DC)
+                return pPlugIn + 0x20;
+        }
+
+        return nullptr;
+    }
+
+    // As long as a character has a leader, it runs after it and doesn't listen to the controller.
+    void SetLeader(Sonicteam::Player::Object* pPlayer, Sonicteam::Player::Object* pLeader)
+    {
+        const auto pFollowing = GetFollowing(pPlayer);
+
+        if (!pFollowing)
+            return;
+
+        if (pLeader)
+        {
+            // Sonicteam::Player::AI::Amigo: takes the leader that it should follow, and switches the way finding on.
+            GuestToHostFunction<void>(0x8226C970, pFollowing, 0, static_cast<Sonicteam::SoX::MessageReceiver*>(pLeader));
+            return;
+        }
+
+        GuestToHostFunction<void>(0x82581608, pFollowing + 0x34, 0);
+
+        if (const auto pNavigation = reinterpret_cast<xpointer<be<uint32_t>>*>(pFollowing + 0x74)->get())
+            GuestToHostFunction<void>(reinterpret_cast<be<uint32_t>*>(g_memory.Translate(pNavigation->get()))[6].get(), pNavigation, 0);
     }
 
     constexpr float MaxDistance = 5000.0f;
@@ -81,9 +117,58 @@ namespace
     }
 }
 
+static std::unordered_set<uint32_t> g_keptApart{};
+
+void PartnerSwap::KeepApart(Sonicteam::Player::Object* pPartner)
+{
+    g_keptApart.insert(pPartner->m_ActorID);
+}
+
+bool PartnerSwap::IsKeptApart(Sonicteam::Player::Object* pPartner)
+{
+    return !g_isSwapping && g_keptApart.contains(pPartner->m_ActorID);
+}
+
+void PartnerSwap::ForgetKeptApart()
+{
+    g_keptApart.clear();
+}
+
 bool PartnerSwap::IsRecent()
 {
     return std::chrono::steady_clock::now() - g_lastSwap < std::chrono::seconds(1);
+}
+
+void PartnerSwap::SetFollowing(bool isFollowing)
+{
+    const auto pGame = AppMarathonRecomp::GetInstance()->GetGame();
+
+    if (!pGame || pGame->m_State != Sonicteam::GameImp::GameState_Stage)
+        return;
+
+    const auto& rActors = *pGame->m_spActorManager.get();
+    Sonicteam::Player::Object* pPlayer{};
+    std::vector<Sonicteam::Player::Object*> partners{};
+
+    for (const auto& rActorID : pGame->m_PlayerActorIDs)
+    {
+        // Player 0 may not be the one with the controller after a change.
+        const auto pActor = rActors.Find<Sonicteam::Player::Object>(rActorID.get());
+
+        if (!pActor || g_memory.MapVirtual(pActor) == 0xFFFFFFFF)
+            continue;
+
+        if (pActor->m_IsPlayer)
+            pPlayer = pActor;
+        else
+            partners.push_back(pActor);
+    }
+
+    if (!pPlayer)
+        return;
+
+    for (const auto pPartner : partners)
+        SetLeader(pPartner, isFollowing ? pPlayer : nullptr);
 }
 
 void PartnerSwap::Update(Sonicteam::Player::Object* pPlayer, const Sonicteam::SoX::Input::PadState& rPadState)
@@ -121,6 +206,7 @@ void PartnerSwap::Update(Sonicteam::Player::Object* pPlayer, const Sonicteam::So
     const auto& rActors = *pGame->m_spActorManager.get();
     Sonicteam::Player::Object* pFirst{};
     Sonicteam::Player::Object* pNext{};
+    std::vector<Sonicteam::Player::Object*> followers{ pPlayer };
 
     for (uint32_t i = 0; i < rActors.m_LastActorIndex; i++)
     {
@@ -139,6 +225,8 @@ void PartnerSwap::Update(Sonicteam::Player::Object* pPlayer, const Sonicteam::So
 
         if (!isAvailable || distance > MaxDistance)
             continue;
+
+        followers.push_back(pPartner);
 
         if (!pFirst)
             pFirst = pPartner;
@@ -172,7 +260,17 @@ void PartnerSwap::Update(Sonicteam::Player::Object* pPlayer, const Sonicteam::So
     g_lastSwap = now;
 
     if (result)
+    {
+        SetLeader(pNext, nullptr);
+
+        for (const auto pFollower : followers)
+        {
+            if (pFollower != pNext)
+                SetLeader(pFollower, pNext);
+        }
+
         Speak(pNext->m_Name.c_str());
+    }
 
     LOGFN("[Partner] {} -> {}: {}", pPlayer->m_Name.c_str(), pNext->m_Name.c_str(), result);
 }

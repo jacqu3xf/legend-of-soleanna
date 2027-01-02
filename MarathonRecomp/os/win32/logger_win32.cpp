@@ -13,8 +13,17 @@ void os::logger::Init()
 
 void os::logger::Log(const std::string_view str, ELogType type, const char* func)
 {
+    // Without a console window, the log goes to a file.
     if (!os::process::g_consoleVisible)
+    {
+        if (func)
+            fmt::println("[{}] {}", func, str);
+        else
+            fmt::println("{}", str);
+
+        fflush(stdout);
         return;
+    }
 
     switch (type)
     {

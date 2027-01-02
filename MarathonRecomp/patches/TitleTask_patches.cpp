@@ -3,13 +3,16 @@
 #include <os/logger.h>
 #include <ui/fader.h>
 #include <ui/message_window.h>
+#include <ui/menu_input.h>
 #include <ui/options_menu.h>
+#include <ui/save_menu.h>
 #include <user/achievement_manager.h>
 #include <user/config.h>
 #include <user/paths.h>
 #include <app.h>
 #include <exports.h>
 #include <functional>
+#include <patches/playground.h>
 
 constexpr auto TITLE_OPTION_OUTRO_FRAMES = (1.0 / 60.0) * 45.0;
 constexpr auto TITLE_OUTRO_FRAMES = (1.0 / 60.0) * 25.0;
@@ -32,7 +35,6 @@ g_yesNoMessage{};
 
 static bool g_ignoreDelayPreference{};
 static bool g_saveDataExists{};
-static bool g_isSkippingTitle{};
 
 enum class DevTitleState
 {
@@ -134,9 +136,6 @@ static void ProcessUpdateMessage(Sonicteam::TitleTask* in_pTitleTask, double in_
 
 static bool ShouldPlayInOutTransition()
 {
-    if (g_isSkippingTitle)
-        return false;
-
     return !Config::DisableTitleInputDelay || g_ignoreDelayPreference;
 }
 
@@ -179,6 +178,102 @@ static void CheckDevTitleCombo()
     }
 }
 
+// Goes back from the options to PRESS START.
+static void ReturnToTitleWait(Sonicteam::TitleTask* pTitleTask)
+{
+    GuestToHostFunction<int>(sub_825119D8, pTitleTask, 1, 1);
+    GuestToHostFunction<int>(sub_82511CA0, pTitleTask, (int)Sonicteam::TitleTask::TitleState_Wait);
+}
+
+// Chooses a save before the game goes on from the title screen. True while the menu is open.
+static bool ProcessSaveMenu(Sonicteam::TitleTask* pTitleTask, Sonicteam::DocMarathonState* pDoc, double deltaTime)
+{
+    static bool s_isChosen{};
+
+    if (!SaveMenu::s_isVisible)
+    {
+        auto isNewGame = pTitleTask->m_SelectedIndex == 0;
+        bool isOpening{};
+
+        if (pTitleTask->m_State == Sonicteam::TitleTask::TitleState_OptionsWait)
+        {
+            for (auto& spInputManager : pDoc->m_InputManagers)
+            {
+                if (!spInputManager)
+                    continue;
+
+                auto& rPadState = spInputManager->PadState;
+
+                isOpening |= rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_South) || rPadState.IsPressed(Sonicteam::SoX::Input::PadButton_Start);
+            }
+
+            s_isChosen = false;
+        }
+        else if (pTitleTask->m_State == Sonicteam::TitleTask::TitleState_Proceed && !g_saveDataExists && !s_isChosen)
+        {
+            // Without any save there is nothing to go on with, so PRESS START is a new game.
+            isNewGame = true;
+            isOpening = true;
+        }
+        else if (pTitleTask->m_State == Sonicteam::TitleTask::TitleState_Wait)
+        {
+            s_isChosen = false;
+        }
+
+        if (!isOpening)
+            return false;
+
+        Game_PlaySound("deside");
+        SaveMenu::Open(isNewGame);
+
+        return true;
+    }
+
+    switch (SaveMenu::Update())
+    {
+        case SaveMenu::Result::Chosen:
+            s_isChosen = true;
+
+            if (pTitleTask->m_State == Sonicteam::TitleTask::TitleState_OptionsWait)
+                GuestToHostFunction<int>(sub_82511CA0, pTitleTask, (int)Sonicteam::TitleTask::TitleState_OptionsProceed);
+
+            break;
+
+        case SaveMenu::Result::Cancelled:
+            if (pTitleTask->m_State == Sonicteam::TitleTask::TitleState_Proceed)
+                ReturnToTitleWait(pTitleTask);
+
+            break;
+    }
+
+    return true;
+}
+
+// The video behind the options would go on forever. After a while without a press the title screen shows the intro instead.
+static void UpdateIdleTime(Sonicteam::TitleTask* pTitleTask, double deltaTime)
+{
+    constexpr double IDLE_TIME = 30.0;
+    static double s_idleTime{};
+
+    // Not while choosing a save: the choice would only be made after the intro had started.
+    if (pTitleTask->m_State != Sonicteam::TitleTask::TitleState_OptionsWait || SaveMenu::s_isVisible || g_yesNoMessage.IsOpen || MenuInput::GetHeld(true, true))
+    {
+        s_idleTime = 0.0;
+        return;
+    }
+
+    s_idleTime += deltaTime;
+
+    if (s_idleTime < IDLE_TIME)
+        return;
+
+    s_idleTime = 0.0;
+    ReturnToTitleWait(pTitleTask);
+    pTitleTask->m_MovieWaitTime = 0.0f;
+}
+
+void ReadAhead();
+
 // Sonicteam::TitleTask::Update
 PPC_FUNC_IMPL(__imp__sub_825126A0);
 PPC_FUNC(sub_825126A0)
@@ -187,27 +282,14 @@ PPC_FUNC(sub_825126A0)
     const auto pDoc = reinterpret_cast<Sonicteam::DocMarathonState*>(pTitleTask->m_pDoc.get());
     const auto deltaTime = ctx.f1.f64;
 
+    // Before this, the logos and the title screen need the drive for themselves.
+    if (static bool s_isReading{}; pTitleTask->m_State == Sonicteam::TitleTask::TitleState_Wait && !std::exchange(s_isReading, true))
+        ReadAhead();
+
+    // A stage is over when the title screen is there, and with it what the debug menu changed.
+    Playground::ForgetModel();
+
     const auto isUpdateAvailable = UpdateChecker::check() == UpdateChecker::Result::UpdateAvailable;
-
-    // Press through the title right away, but only when the game starts and not on returning to the title.
-    // Every step has to run, as pressing START also chooses whose save data gets loaded.
-    static bool isFirstTitle = true;
-
-    if (isFirstTitle)
-    {
-        isFirstTitle = false;
-        g_isSkippingTitle = Config::SkipToMainMenu && std::filesystem::exists(GetSaveFilePath(false));
-    }
-
-    if (g_isSkippingTitle)
-    {
-        constexpr uint32_t CONFIRM = 0x10;
-
-        if (pTitleTask->m_State == Sonicteam::TitleTask::TitleState_Wait || pTitleTask->m_State == Sonicteam::TitleTask::TitleState_OptionsWait)
-            pTitleTask->m_Field60 = pTitleTask->m_Field60 | CONFIRM;
-        else if (uint32_t(pTitleTask->m_State.get()) == 9) // Entering the menu
-            g_isSkippingTitle = false;
-    }
 
     switch (pTitleTask->m_State)
     {
@@ -216,7 +298,7 @@ PPC_FUNC(sub_825126A0)
             g_ignoreDelayPreference = false;
 
             // Skip open animation.
-            if (Config::DisableTitleInputDelay || g_isSkippingTitle)
+            if (Config::DisableTitleInputDelay)
                 GuestToHostFunction<int>(sub_82511CA0, pTitleTask, int(Sonicteam::TitleTask::TitleState_Wait));
         }
 
@@ -264,7 +346,7 @@ PPC_FUNC(sub_825126A0)
         case Sonicteam::TitleTask::TitleState_OptionsProceed:
         {
             // Reset achievements on new game.
-            if (pTitleTask->m_SelectedIndex == 0)
+            if (pTitleTask->m_SelectedIndex == 0 && !SaveMenu::HasOtherSaves())
             {
                 LOGN("Resetting achievements...");
                 AchievementManager::Reset();
@@ -303,7 +385,7 @@ PPC_FUNC(sub_825126A0)
 
         case Sonicteam::TitleTask::TitleState_Proceed:
         {
-            g_saveDataExists = std::filesystem::exists(GetSaveFilePath(false));
+            g_saveDataExists = SaveMenu::HasSaves();
 
             if (g_saveDataExists)
             {
@@ -322,7 +404,9 @@ PPC_FUNC(sub_825126A0)
     if (pTitleTask->m_State != Sonicteam::TitleTask::TitleState_OptionsProceed)
         g_titleProceedOutroTime = 0.0;
 
-    if (ProcessYesNoMessage())
+    UpdateIdleTime(pTitleTask, deltaTime);
+
+    if (ProcessYesNoMessage() || ProcessSaveMenu(pTitleTask, pDoc, deltaTime))
     {
         GuestToHostFunction<int>(sub_82511B10, pTitleTask, deltaTime);
 
@@ -356,10 +440,8 @@ PPC_FUNC(sub_825126A0)
                 }
                 else if (pTitleTask->m_State == Sonicteam::TitleTask::TitleState_OptionsWait)
                 {
-                    // Return to title wait.
                     Game_PlaySound("window_close");
-                    GuestToHostFunction<int>(sub_825119D8, pTitleTask, 1, 1);
-                    GuestToHostFunction<int>(sub_82511CA0, pTitleTask, (int)Sonicteam::TitleTask::TitleState_Wait);
+                    ReturnToTitleWait(pTitleTask);
                 }
             }
         }

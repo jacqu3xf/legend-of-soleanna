@@ -77,6 +77,248 @@ std::unordered_map<std::string_view, std::unordered_map<ELanguage, std::string>>
         }
     },
     {
+        "GameRoom_Name",
+        {
+            { ELanguage::English,  "GAME ROOM" },
+            { ELanguage::Japanese, "GAME ROOM" },
+            { ELanguage::German,   "GAME ROOM" },
+            { ELanguage::French,   "GAME ROOM" },
+            { ELanguage::Spanish,  "GAME ROOM" },
+            { ELanguage::Italian,  "GAME ROOM" }
+        }
+    },
+    {
+        "GameRoom_Description",
+        {
+            { ELanguage::English, "Game Room: Change moves, the camera and more" },
+            { ELanguage::Japanese, "ゲームルーム：アクションやカメラの変更" },
+            { ELanguage::German, "Game Room: Ändere Aktionen, Kamera und mehr" },
+            { ELanguage::French, "Game Room : Modifier les actions, la caméra et plus" },
+            { ELanguage::Spanish, "Game Room: Cambia movimientos, cámara y más" },
+            { ELanguage::Italian, "Game Room: Cambia mosse, telecamera e altro" }
+        }
+    },
+    {
+        "GameRoom_Category_Moves",
+        {
+            { ELanguage::English,  "Moves" },
+            { ELanguage::Japanese, "アクション" },
+            { ELanguage::German,   "Aktionen" },
+            { ELanguage::French,   "Actions" },
+            { ELanguage::Spanish,  "Movimientos" },
+            { ELanguage::Italian,  "Mosse" }
+        }
+    },
+    {
+        "GameRoom_Desc_Category_Moves",
+        {
+            { ELanguage::English,  "How everyone moves and attacks." },
+            { ELanguage::Japanese, "キャラクターのアクションを変更します" },
+            { ELanguage::German,   "Ändere, wie sich die Charaktere bewegen und angreifen." },
+            { ELanguage::French,   "Modifier les mouvements et les attaques des personnages." },
+            { ELanguage::Spanish,  "Cambia cómo se mueven y atacan los personajes." },
+            { ELanguage::Italian,  "Cambia come i personaggi si muovono e attaccano." }
+        }
+    },
+    {
+        "GameRoom_Category_Style",
+        {
+            { ELanguage::English,  "Camera and Tools" },
+            { ELanguage::Japanese, "カメラとツール" },
+            { ELanguage::German,   "Kamera und Werkzeuge" },
+            { ELanguage::French,   "Caméra et outils" },
+            { ELanguage::Spanish,  "Cámara y herramientas" },
+            { ELanguage::Italian,  "Telecamera e strumenti" }
+        }
+    },
+    {
+        "GameRoom_Desc_Category_Style",
+        {
+            { ELanguage::English,  "Camera, text and helpers." },
+            { ELanguage::Japanese, "カメラや字幕の設定" },
+            { ELanguage::German,   "Kamera, Text und Helfer." },
+            { ELanguage::French,   "Caméra, texte et aides." },
+            { ELanguage::Spanish,  "Cámara, texto y ayudas." },
+            { ELanguage::Italian,  "Telecamera, testo e aiuti." }
+        }
+    },
+    {
+        "GameRoom_Category_Credits",
+        {
+            { ELanguage::English,  "Credits" },
+            { ELanguage::Japanese, "クレジット" },
+            { ELanguage::German,   "Mitwirkende" },
+            { ELanguage::French,   "Crédits" },
+            { ELanguage::Spanish,  "Créditos" },
+            { ELanguage::Italian,  "Riconoscimenti" }
+        }
+    },
+    {
+        "GameRoom_Desc_Category_Credits",
+        {
+            { ELanguage::English,  "Everyone who made this possible. Thank you!" },
+            { ELanguage::Japanese, "スタッフクレジット" },
+            { ELanguage::German,   "Alle, die das hier möglich gemacht haben. Danke!" },
+            { ELanguage::French,   "Tous ceux qui ont rendu ce projet possible. Merci !" },
+            { ELanguage::Spanish,  "Todos los que hicieron esto posible. ¡Gracias!" },
+            { ELanguage::Italian,  "Tutti coloro che hanno reso possibile tutto questo. Grazie!" }
+        }
+    },
+    {
+        "Episode_BossAttack",
+        {
+            { ELanguage::English, "Fight every boss from the {} episode in a row" },
+            { ELanguage::Japanese, "{}のボスと連続で戦う" },
+            { ELanguage::German, "Kämpfe gegen alle Bosse von {} am Stück" },
+            { ELanguage::French, "Affrontez tous les boss de {} à la suite" },
+            { ELanguage::Spanish, "Lucha contra todos los jefes de {} seguidos" },
+            { ELanguage::Italian, "Affronta tutti i boss di {} di fila" }
+        }
+    },
+    {
+        "Episode_Extras",
+        {
+            { ELanguage::English, "EXTRAS" },
+            { ELanguage::Japanese, "EXTRAS" },
+            { ELanguage::German, "EXTRAS" },
+            { ELanguage::French, "EXTRAS" },
+            { ELanguage::Spanish, "EXTRAS" },
+            { ELanguage::Italian, "EXTRA" }
+        }
+    },
+    {
+        "Episode_Extras_Description",
+        {
+            { ELanguage::English, "Extras: Boss Attack and Team Attack Amigo" },
+            { ELanguage::Japanese, "エクストラ：ボスアタックとチームアタック" },
+            { ELanguage::German, "Extras: Boss Attack und Team Attack Amigo" },
+            { ELanguage::French, "Extras : Boss Attack et Team Attack Amigo" },
+            { ELanguage::Spanish, "Extras: Boss Attack y Team Attack Amigo" },
+            { ELanguage::Italian, "Extra: Boss Attack e Team Attack Amigo" }
+        }
+    },
+    {
+        "Episode_Locked",
+        {
+            { ELanguage::English, "Finish this story first: {}" },
+            { ELanguage::Japanese, "先にクリアするストーリー：{}" },
+            { ELanguage::German, "Beende zuerst diese Story: {}" },
+            { ELanguage::French, "Terminez d'abord cette histoire : {}" },
+            { ELanguage::Spanish, "Termina antes esta historia: {}" },
+            { ELanguage::Italian, "Finisci prima questa storia: {}" }
+        }
+    },
+    {
+        "Episode_Main",
+        {
+            { ELanguage::English, "MAIN STORY" },
+            { ELanguage::Japanese, "MAIN STORY" },
+            { ELanguage::German, "HAUPTSTORY" },
+            { ELanguage::French, "HISTOIRE" },
+            { ELanguage::Spanish, "HISTORIA" },
+            { ELanguage::Italian, "STORIA" }
+        }
+    },
+    {
+        "Episode_Main_Description",
+        {
+            { ELanguage::English, "Main Story: Sonic, Shadow, Silver and the last episode" },
+            { ELanguage::Japanese, "メインストーリー：ソニック、シャドウ、シルバー" },
+            { ELanguage::German, "Hauptstory: Sonic, Shadow, Silver und die letzte Episode" },
+            { ELanguage::French, "Histoire : Sonic, Shadow, Silver et le dernier épisode" },
+            { ELanguage::Spanish, "Historia: Sonic, Shadow, Silver y el último episodio" },
+            { ELanguage::Italian, "Storia: Sonic, Shadow, Silver e l'ultimo episodio" }
+        }
+    },
+    {
+        "Episode_News",
+        {
+            { ELanguage::English, "{}'s story is complete!\nYou unlocked:{}" },
+            { ELanguage::Japanese, "{}のストーリーをクリア！\n遊べるようになりました：{}" },
+            { ELanguage::German, "Die Story von {} ist geschafft!\nFreigeschaltet:{}" },
+            { ELanguage::French, "L'histoire de {} est terminée !\nDébloqué :{}" },
+            { ELanguage::Spanish, "¡Has terminado la historia de {}!\nDesbloqueado:{}" },
+            { ELanguage::Italian, "La storia di {} è completa!\nSbloccato:{}" }
+        }
+    },
+    {
+        "Episode_PlayAs",
+        {
+            { ELanguage::English, "Play the {} episode" },
+            { ELanguage::Japanese, "{}のエピソードをプレイ" },
+            { ELanguage::German, "Spiele die Episode von {}" },
+            { ELanguage::French, "Jouer l'épisode de {}" },
+            { ELanguage::Spanish, "Juega el episodio de {}" },
+            { ELanguage::Italian, "Gioca l'episodio di {}" }
+        }
+    },
+    {
+        "Episode_Side",
+        {
+            { ELanguage::English, "SIDE STORY" },
+            { ELanguage::Japanese, "SIDE STORY" },
+            { ELanguage::German, "NEBENSTORY" },
+            { ELanguage::French, "HISTOIRES ANNEXES" },
+            { ELanguage::Spanish, "HISTORIAS EXTRA" },
+            { ELanguage::Italian, "STORIE EXTRA" }
+        }
+    },
+    {
+        "Episode_Side_Description",
+        {
+            { ELanguage::English, "Side Story: Episodes of their friends" },
+            { ELanguage::Japanese, "サイドストーリー：仲間たちのエピソード" },
+            { ELanguage::German, "Nebenstory: Die Episoden ihrer Freunde" },
+            { ELanguage::French, "Histoires annexes : les épisodes de leurs amis" },
+            { ELanguage::Spanish, "Historias extra: los episodios de sus amigos" },
+            { ELanguage::Italian, "Storie extra: gli episodi dei loro amici" }
+        }
+    },
+    {
+        "Episode_TeamAttack",
+        {
+            { ELanguage::English, "A relay with Tails, Blaze and Omega" },
+            { ELanguage::Japanese, "テイルス、ブレイズ、オメガのリレー" },
+            { ELanguage::German, "Eine Staffel mit Tails, Blaze und Omega" },
+            { ELanguage::French, "Un relais avec Tails, Blaze et Omega" },
+            { ELanguage::Spanish, "Un relevo con Tails, Blaze y Omega" },
+            { ELanguage::Italian, "Una staffetta con Tails, Blaze e Omega" }
+        }
+    },
+    {
+        "Episode_Title",
+        {
+            { ELanguage::English,  "EPISODE SELECT" },
+            { ELanguage::Japanese, "EPISODE SELECT" },
+            { ELanguage::German,   "EPISODENAUSWAHL" },
+            { ELanguage::French,   "CHOIX D'ÉPISODE" },
+            { ELanguage::Spanish,  "ELEGIR EPISODIO" },
+            { ELanguage::Italian,  "SCEGLI EPISODIO" }
+        }
+    },
+    {
+        "MainMenu_Theater_Empty",
+        {
+            { ELanguage::English,  "Finish a story first.\nThen you can watch its scenes here." },
+            { ELanguage::Japanese, "ストーリーをクリアすると、\nここでイベントを見られます。" },
+            { ELanguage::German,   "Schließe zuerst eine Story ab.\nDann kannst du ihre Szenen hier ansehen." },
+            { ELanguage::French,   "Terminez d'abord une histoire.\nVous pourrez ensuite revoir ses scènes ici." },
+            { ELanguage::Spanish,  "Primero termina una historia.\nLuego podrás ver sus escenas aquí." },
+            { ELanguage::Italian,  "Completa prima una storia.\nPoi potrai rivedere qui le sue scene." }
+        }
+    },
+    {
+        "MainMenu_Multiplayer_NotYet",
+        {
+            { ELanguage::English,  "Multiplayer isn't ready yet.\nWe're working on it!" },
+            { ELanguage::Japanese, "マルチプレイヤーはまだ利用できません。\n現在制作中です！" },
+            { ELanguage::German,   "Der Mehrspielermodus ist noch nicht fertig.\nWir arbeiten daran!" },
+            { ELanguage::French,   "Le mode multijoueur n'est pas encore prêt.\nNous y travaillons !" },
+            { ELanguage::Spanish,  "El modo multijugador aún no está listo.\n¡Estamos trabajando en ello!" },
+            { ELanguage::Italian,  "La modalità multigiocatore non è ancora pronta.\nCi stiamo lavorando!" }
+        }
+    },
+    {
         "Options_Category_Input",
         {
             { ELanguage::English,  "Input settings" },
@@ -389,6 +631,116 @@ std::unordered_map<std::string_view, std::unordered_map<ELanguage, std::string>>
         },
     },
     {
+        "Installer_Page_Scanning",
+        {
+            { ELanguage::English,  "Looking through your files..." },
+            { ELanguage::Japanese, "ファイルを確認しています..." },
+            { ELanguage::German,   "Deine Dateien werden durchsucht..." },
+            { ELanguage::French,   "Recherche dans vos fichiers..." },
+            { ELanguage::Spanish,  "Buscando en tus archivos..." },
+            { ELanguage::Italian,  "Ricerca nei tuoi file..." }
+        }
+    },
+    {
+        "Installer_Page_AllFound",
+        {
+            { ELanguage::English,  "Everything is there!" },
+            { ELanguage::Japanese, "すべて揃いました！" },
+            { ELanguage::German,   "Alles ist da!" },
+            { ELanguage::French,   "Tout est là !" },
+            { ELanguage::Spanish,  "¡Está todo!" },
+            { ELanguage::Italian,  "C'è tutto!" }
+        }
+    },
+    {
+        "Installer_Page_GetMods",
+        {
+            { ELanguage::English,  "Choose a mod to open its download page." },
+            { ELanguage::Japanese, "Modのダウンロードページを表示します" },
+            { ELanguage::German,   "Wähle eine Mod, um ihre Download-Seite zu öffnen." },
+            { ELanguage::French,   "Choisissez un mod pour ouvrir sa page de téléchargement." },
+            { ELanguage::Spanish,  "Elige un mod para abrir su página de descarga." },
+            { ELanguage::Italian,  "Scegli una mod per aprire la pagina di download." }
+        }
+    },
+    {
+        "Installer_Optional",
+        {
+            { ELanguage::English,  "optional" },
+            { ELanguage::Japanese, "オプション" },
+            { ELanguage::German,   "optional" },
+            { ELanguage::French,   "facultatif" },
+            { ELanguage::Spanish,  "opcional" },
+            { ELanguage::Italian,  "facoltativi" }
+        }
+    },
+    {
+        "Installer_Button_GetMods",
+        {
+            { ELanguage::English,  "Need the mods?" },
+            { ELanguage::Japanese, "Modを入手" },
+            { ELanguage::German,   "Mods herunterladen" },
+            { ELanguage::French,   "Obtenir les mods" },
+            { ELanguage::Spanish,  "Conseguir los mods" },
+            { ELanguage::Italian,  "Scarica le mod" }
+        }
+    },
+    {
+        "Installer_Button_Close",
+        {
+            { ELanguage::English,  "Close" },
+            { ELanguage::Japanese, "終了" },
+            { ELanguage::German,   "Schließen" },
+            { ELanguage::French,   "Fermer" },
+            { ELanguage::Spanish,  "Cerrar" },
+            { ELanguage::Italian,  "Chiudi" }
+        }
+    },
+    {
+        "Installer_Button_Back",
+        {
+            { ELanguage::English,  "Back" },
+            { ELanguage::Japanese, "戻る" },
+            { ELanguage::German,   "Zurück" },
+            { ELanguage::French,   "Retour" },
+            { ELanguage::Spanish,  "Atrás" },
+            { ELanguage::Italian,  "Indietro" }
+        }
+    },
+    {
+        "Installer_Message_NothingFound",
+        {
+            { ELanguage::English,  "Nothing for installation was found." },
+            { ELanguage::Japanese, "必要なファイルが見つかりませんでした。" },
+            { ELanguage::German,   "Nichts für die Installation gefunden." },
+            { ELanguage::French,   "Rien à installer n'a été trouvé." },
+            { ELanguage::Spanish,  "No se encontró nada para instalar." },
+            { ELanguage::Italian,  "Non è stato trovato nulla da installare." }
+        }
+    },
+    {
+        "Installer_Message_Cancelled",
+        {
+            { ELanguage::English,  "The installation was cancelled." },
+            { ELanguage::Japanese, "インストールをキャンセルしました。" },
+            { ELanguage::German,   "Die Installation wurde abgebrochen." },
+            { ELanguage::French,   "L'installation a été annulée." },
+            { ELanguage::Spanish,  "La instalación se ha cancelado." },
+            { ELanguage::Italian,  "L'installazione è stata annullata." }
+        }
+    },
+    {
+        "Installer_Music",
+        {
+            { ELanguage::English,  "Music" },
+            { ELanguage::Japanese, "音楽" },
+            { ELanguage::German,   "Musik" },
+            { ELanguage::French,   "Musique" },
+            { ELanguage::Spanish,  "Música" },
+            { ELanguage::Italian,  "Musica" }
+        }
+    },
+    {
         "Installer_Header_Installer",
         {
             { ELanguage::English,  "INSTALLER" },
@@ -424,23 +776,23 @@ std::unordered_map<std::string_view, std::unordered_map<ELanguage, std::string>>
     {
         "Installer_Page_Introduction",
         {
-            { ELanguage::English,  "Welcome to Marathon Recompiled!\n\nYou'll need an Xbox 360 copy of\nSONIC THE HEDGEHOG in order to proceed with the installation." },
-            { ELanguage::Japanese, "Marathon Recompiledへようこそ！\n\nインストールにはXbox 360版の\n「ソニック・ザ・ヘッジホッグ」\nが必要です" },
-            { ELanguage::German,   "Willkommen zu Marathon Recompiled!\n\nEs wird eine Xbox 360 Kopie von\nSONIC THE HEDGEHOG benötigt um mit der Installation fortfahren zu können." },
-            { ELanguage::French,   "Bienvenue sur Marathon Recompiled !\n\nVous aurez besoin d'une copie de\nSONIC THE HEDGEHOG pour\nXbox 360 pour procéder à l'installation." },
-            { ELanguage::Spanish,  "¡Bienvenido a Marathon Recompiled!\n\nNecesitas una copia de\nSONIC THE HEDGEHOG de\nXbox 360 para continuar con la instalación." },
-            { ELanguage::Italian,  "Benvenuto a Marathon Recompiled!\n\nDovrai avere una copia di\nSONIC THE HEDGEHOG per la\nXbox 360 per proseguire con l'installazione." }
+            { ELanguage::English,  "Welcome to Legend of Soleanna!\n\nYou will need:\nYour Xbox 360 dump (.ISO)\nLegacy of Solaris mods (.RAR / .ZIP)\nDLC (files)\n\nPut them all in one folder." },
+            { ELanguage::Japanese, "Legend of Soleannaへようこそ！\n\n必要なもの：\nXbox 360版のゲーム (.ISO)\nLegacy of SolarisのMod (.RAR / .ZIP)\nDLC (ファイル)\n\n一つのフォルダに入れてください" },
+            { ELanguage::German,   "Willkommen bei Legend of Soleanna!\n\nDu brauchst:\ndeinen Xbox 360-Dump (.ISO)\nLegacy of Solaris (.RAR / .ZIP)\ndie DLCs (Dateien)\n\nLege alles in einen Ordner." },
+            { ELanguage::French,   "Bienvenue dans Legend of Soleanna !\n\nIl te faut :\nton dump Xbox 360 (.ISO)\nLegacy of Solaris (.RAR / .ZIP)\nles DLC (fichiers)\n\nMets tout dans un seul dossier." },
+            { ELanguage::Spanish,  "¡Te damos la bienvenida!\n\nNecesitas:\ntu volcado de Xbox 360 (.ISO)\nLegacy of Solaris (.RAR / .ZIP)\nlos DLC (archivos)\n\nPonlo todo en una sola carpeta." },
+            { ELanguage::Italian,  "Ti diamo il benvenuto!\n\nTi servono:\nil tuo dump Xbox 360 (.ISO)\nLegacy of Solaris (.RAR / .ZIP)\ni DLC (file)\n\nMetti tutto in una sola cartella." }
         }
     },
     {
         "Installer_Page_SelectGame",
         {
-            { ELanguage::English,  "Add the sources for the game." },
-            { ELanguage::Japanese, "ゲームのソースを追加" },
-            { ELanguage::German,   "Füge die Quellen für das Spiel." },
-            { ELanguage::French,   "Ajouter les fichiers du jeu." },
-            { ELanguage::Spanish,  "Añade las fuentes para el juego." },
-            { ELanguage::Italian,  "Aggiungi le fonti per il gioco." }
+            { ELanguage::English,  "Add the folder or files." },
+            { ELanguage::Japanese, "フォルダかファイルを追加" },
+            { ELanguage::German,   "Füge Ordner oder Dateien hinzu." },
+            { ELanguage::French,   "Ajoute le dossier ou les fichiers." },
+            { ELanguage::Spanish,  "Añade la carpeta o los archivos." },
+            { ELanguage::Italian,  "Aggiungi la cartella o i file." }
         }
     },
     {
@@ -479,12 +831,12 @@ std::unordered_map<std::string_view, std::unordered_map<ELanguage, std::string>>
     {
         "Installer_Page_InstallSucceeded",
         {
-            { ELanguage::English,  "Installation complete!\n\nThis project is brought to you by:" },
-            { ELanguage::Japanese, "インストール完了！\n\nプロジェクト制作：" },
-            { ELanguage::German,   "Installation abgeschlossen!\n\nDieses Projekt wird präsentiert von:" },
-            { ELanguage::French,   "Installation terminée !\n\nCe projet vous est présenté par :" },
-            { ELanguage::Spanish,  "¡Instalación completada!\n\nEste proyecto ha sido posible gracias a:" },
-            { ELanguage::Italian,  "Installazione completata!\n\nQuesto progetto è stato creato da:" }
+            { ELanguage::English,  "Installation complete!\n\nRun Legend of Soleanna to play.\n\nBuilt off Marathon Recompiled by:" },
+            { ELanguage::Japanese, "インストール完了！\n\nLegend of Soleannaを起動してください\n\nMarathon Recompiled 制作：" },
+            { ELanguage::German,   "Installation abgeschlossen!\n\nStarte jetzt Legend of Soleanna!\n\nBasiert auf Marathon Recompiled von:" },
+            { ELanguage::French,   "Installation terminée !\n\nLance Legend of Soleanna pour jouer.\n\nBasé sur Marathon Recompiled par :" },
+            { ELanguage::Spanish,  "¡Instalación completada!\n\nAbre Legend of Soleanna para jugar.\n\nBasado en Marathon Recompiled de:" },
+            { ELanguage::Italian,  "Installazione completata!\n\nAvvia Legend of Soleanna per giocare.\n\nBasato su Marathon Recompiled di:" }
         }
     },
     {
@@ -843,6 +1195,149 @@ std::unordered_map<std::string_view, std::unordered_map<ELanguage, std::string>>
             { ELanguage::French,   "Non" },
             { ELanguage::Spanish,  "Desact." },
             { ELanguage::Italian,  "No" }
+        }
+    },
+    {
+        "Save_Title_New",
+        {
+            { ELanguage::English,  "NEW GAME" },
+            { ELanguage::Japanese, "ニューゲーム" },
+            { ELanguage::German,   "NEUES SPIEL" },
+            { ELanguage::French,   "NOUVELLE PARTIE" },
+            { ELanguage::Spanish,  "NUEVA PARTIDA" },
+            { ELanguage::Italian,  "NUOVA PARTITA" }
+        }
+    },
+    {
+        "Save_Title_Continue",
+        {
+            { ELanguage::English,  "CONTINUE" },
+            { ELanguage::Japanese, "コンティニュー" },
+            { ELanguage::German,   "FORTSETZEN" },
+            { ELanguage::French,   "CONTINUER" },
+            { ELanguage::Spanish,  "CONTINUAR" },
+            { ELanguage::Italian,  "CONTINUA" }
+        }
+    },
+    {
+        "Save_Description_New",
+        {
+            { ELanguage::English,  "Choose where to save your new game." },
+            { ELanguage::Japanese, "セーブデータを選んでください" },
+            { ELanguage::German,   "Wähle einen Platz für dein neues Spiel." },
+            { ELanguage::French,   "Choisis où enregistrer ta nouvelle partie." },
+            { ELanguage::Spanish,  "Elige dónde guardar tu nueva partida." },
+            { ELanguage::Italian,  "Scegli dove salvare la nuova partita." }
+        }
+    },
+    {
+        "Save_Description_Continue",
+        {
+            { ELanguage::English,  "Choose the save you want to play." },
+            { ELanguage::Japanese, "プレイするセーブデータを選んでください" },
+            { ELanguage::German,   "Wähle den Spielstand, den du spielen willst." },
+            { ELanguage::French,   "Choisis la partie à reprendre." },
+            { ELanguage::Spanish,  "Elige la partida que quieres jugar." },
+            { ELanguage::Italian,  "Scegli la partita da giocare." }
+        }
+    },
+    {
+        "Save_Replace",
+        {
+            { ELanguage::English,  "There's already a save here.\nReplace it with a new game?" },
+            { ELanguage::Japanese, "すでにセーブデータがあります\n新しいゲームにしますか？" },
+            { ELanguage::German,   "Hier gibt es schon einen Spielstand.\nDurch ein neues Spiel ersetzen?" },
+            { ELanguage::French,   "Il y a déjà une partie ici.\nLa remplacer par une nouvelle ?" },
+            { ELanguage::Spanish,  "Ya hay una partida aquí.\n¿Cambiarla por una nueva?" },
+            { ELanguage::Italian,  "C'è già una partita qui.\nSostituirla con una nuova?" }
+        }
+    },
+    {
+        "Save_Empty",
+        {
+            { ELanguage::English,  "Empty" },
+            { ELanguage::Japanese, "データなし" },
+            { ELanguage::German,   "Leer" },
+            { ELanguage::French,   "Vide" },
+            { ELanguage::Spanish,  "Vacía" },
+            { ELanguage::Italian,  "Vuoto" }
+        }
+    },
+    {
+        "Save_NotStarted",
+        {
+            { ELanguage::English,  "No story played yet" },
+            { ELanguage::Japanese, "ストーリーはまだありません" },
+            { ELanguage::German,   "Noch keine Story gespielt" },
+            { ELanguage::French,   "Aucune histoire commencée" },
+            { ELanguage::Spanish,  "Ninguna historia empezada" },
+            { ELanguage::Italian,  "Nessuna storia iniziata" }
+        }
+    },
+    {
+        "Save_Story_Sonic",
+        {
+            { ELanguage::English,  "Sonic's Story" },
+            { ELanguage::Japanese, "ソニック" },
+            { ELanguage::German,   "Sonics Story" },
+            { ELanguage::French,   "Histoire de Sonic" },
+            { ELanguage::Spanish,  "Historia de Sonic" },
+            { ELanguage::Italian,  "Storia di Sonic" }
+        }
+    },
+    {
+        "Save_Story_Shadow",
+        {
+            { ELanguage::English,  "Shadow's Story" },
+            { ELanguage::Japanese, "シャドウ" },
+            { ELanguage::German,   "Shadows Story" },
+            { ELanguage::French,   "Histoire de Shadow" },
+            { ELanguage::Spanish,  "Historia de Shadow" },
+            { ELanguage::Italian,  "Storia di Shadow" }
+        }
+    },
+    {
+        "Save_Story_Silver",
+        {
+            { ELanguage::English,  "Silver's Story" },
+            { ELanguage::Japanese, "シルバー" },
+            { ELanguage::German,   "Silvers Story" },
+            { ELanguage::French,   "Histoire de Silver" },
+            { ELanguage::Spanish,  "Historia de Silver" },
+            { ELanguage::Italian,  "Storia di Silver" }
+        }
+    },
+    {
+        "Save_Story_Last",
+        {
+            { ELanguage::English,  "Last Story" },
+            { ELanguage::Japanese, "ラストストーリー" },
+            { ELanguage::German,   "Letzte Story" },
+            { ELanguage::French,   "Dernière histoire" },
+            { ELanguage::Spanish,  "Última historia" },
+            { ELanguage::Italian,  "Ultima storia" }
+        }
+    },
+    {
+        "Save_Rings",
+        {
+            { ELanguage::English,  "Rings" },
+            { ELanguage::Japanese, "リング" },
+            { ELanguage::German,   "Ringe" },
+            { ELanguage::French,   "Anneaux" },
+            { ELanguage::Spanish,  "Anillos" },
+            { ELanguage::Italian,  "Anelli" }
+        }
+    },
+    {
+        "Save_Lives",
+        {
+            { ELanguage::English,  "Lives" },
+            { ELanguage::Japanese, "ライフ" },
+            { ELanguage::German,   "Leben" },
+            { ELanguage::French,   "Vies" },
+            { ELanguage::Spanish,  "Vidas" },
+            { ELanguage::Italian,  "Vite" }
         }
     },
     {

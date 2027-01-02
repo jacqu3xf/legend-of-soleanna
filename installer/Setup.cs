@@ -1,4 +1,4 @@
-// Your files: the disc image, the mod downloads and the extra episodes. Install.cs makes the game from them.
+// Finds the mods and unpacks them. Install.cs makes the game from them.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -17,10 +17,7 @@ class Mod
 
 partial class Setup
 {
-    public const string Exe = "MarathonRecomp.exe";
-    const string TestedGame = "373689b7c8bc839fbc00f55f756da7a1ff55d786d043423606db8bf7f3905c94";
-
-    public readonly string Home, Game, Dlc, Mods, Data, Soleanna, Work, Log;
+    public readonly string Home, Mods, Data, Work, Log;
     public readonly List<Process> Running = new List<Process>();
 
     public static readonly Mod[] Needed =
@@ -34,46 +31,9 @@ partial class Setup
 
     public Setup(string home)
     {
-        Home = home; Game = Path.Combine(home, "game"); Dlc = Path.Combine(home, "dlc"); Mods = Path.Combine(home, "mods"); Data = Path.Combine(home, "data");
-        Soleanna = Path.Combine(home, "Soleanna"); Work = Path.Combine(home, "build"); Log = Path.Combine(home, "setup.log");
+        Home = home.TrimEnd('\\'); home = Home; Data = Path.Combine(home, "data"); Mods = Path.Combine(Data, "mods");
+        Work = Path.Combine(home, "build"); Log = Path.Combine(home, "install.log");
     }
-
-    // ---- The game
-
-    static readonly string[] GameFiles = { "default.xex", @"xenon\archives\shader.arc", @"xenon\archives\shader_lt.arc", @"xenon\archives\player.arc", @"win32\archives\sprite.arc" };
-    public static bool IsGame(string folder) { return GameFiles.All(f => File.Exists(Path.Combine(folder, f))); }
-    public bool HasGame { get { return IsGame(Game); } }
-
-    public bool IsTestedGame()
-    {
-        using (var sha = SHA256.Create()) using (var stream = File.OpenRead(Path.Combine(Game, "default.xex")))
-            return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").Equals(TestedGame, StringComparison.OrdinalIgnoreCase);
-    }
-
-    public void AddDisc(string image, Action<double> progress)
-    {
-        var partial = Game + ".partial";
-        using (var disc = new Disc(image))
-        {
-            if (!GameFiles.All(disc.Contains)) throw new Exception("This disc isn't the Xbox 360 version of Sonic the Hedgehog (2006).");
-            NeedSpace(disc.Size + (1L << 30));
-            if (Directory.Exists(partial)) Directory.Delete(partial, true);
-            disc.Extract(partial, progress);
-        }
-        Directory.Move(partial, Game);
-    }
-
-    // Uses a game folder where it is, such as the one of an existing Marathon Recompiled.
-    public void AddFolder(string folder)
-    {
-        if (!IsGame(folder) && IsGame(Path.Combine(folder, "game"))) folder = Path.Combine(folder, "game");
-        if (!IsGame(folder)) throw new Exception("That folder doesn't have the game in it. Choose the one with default.xex, xenon and win32.");
-        Link(Game, folder);
-        var extra = Path.Combine(Path.GetDirectoryName(folder.TrimEnd('\\')) ?? "", "dlc");
-        if (Directory.Exists(extra) && !Directory.Exists(Dlc)) Link(Dlc, extra);
-    }
-
-    void Link(string link, string target) { Run("cmd.exe", "/c mklink /J \"" + link + "\" \"" + target.TrimEnd('\\') + "\"", null); }
 
     // ---- The mods
 
@@ -93,8 +53,9 @@ partial class Setup
 
     static IEnumerable<string> Files(string folder, int depth)
     {
-        foreach (var file in Directory.GetFiles(folder)) yield return file;
-        if (depth > 0) foreach (var sub in Directory.GetDirectories(folder)) foreach (var file in Files(sub, depth - 1)) yield return file;
+        string[] files, folders; try { files = Directory.GetFiles(folder); folders = Directory.GetDirectories(folder); } catch (Exception) { yield break; } // Not ours to look at
+        foreach (var file in files) yield return file;
+        if (depth > 0) foreach (var sub in folders) foreach (var file in Files(sub, depth - 1)) yield return file;
     }
 
     static string Title(string ini) { var match = Regex.Match(ini, "^Title=\"([^\"]*)\"", RegexOptions.Multiline); return match.Success ? match.Groups[1].Value : null; }
@@ -117,30 +78,30 @@ partial class Setup
         return title == null ? null : Needed.FirstOrDefault(m => m.Is(title));
     }
 
-    public void AddMod(Mod mod, string archive)
+    // The source is a download, or a folder where somebody unpacked it.
+    void AddMod(Mod mod, string source)
     {
         var folder = Path.Combine(Mods, mod.Key); var partial = Path.Combine(Home, "mod.partial");
-        if (Directory.Exists(partial)) Directory.Delete(partial, true);
-        Directory.CreateDirectory(partial); Directory.CreateDirectory(Mods);
-        Plain(archive, path => { Run(Tar, "-xf \"" + path + "\" -C mod.partial", null); return true; });
-        if (Directory.Exists(folder)) Directory.Delete(folder, true);
-        Directory.Move(partial, folder);
+        if (Path.GetFullPath(source).StartsWith(folder, StringComparison.OrdinalIgnoreCase)) return; // Still there from the last time
+        Remove(partial); Directory.CreateDirectory(partial); Directory.CreateDirectory(Mods);
+        if (Directory.Exists(source)) Copy(source, partial); else Plain(source, path => { Run(Tar, "-xf \"" + path + "\" -C mod.partial", null); return true; });
+        Remove(folder); Directory.Move(partial, folder);
     }
 
-    // Looks for the mods among the newest downloads.
-    readonly HashSet<string> looked = new HashSet<string>();
-    public int AddDownloads()
+    // Looks through a folder, or at one file. Of two downloads of the same mod, the newer one counts.
+    public void Find(string place, Action<Mod, string> found)
     {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"); var added = 0;
-        if (!Directory.Exists(folder)) return 0;
-        var missing = FindMods();
-        foreach (var file in new DirectoryInfo(folder).GetFiles().Where(f => Regex.IsMatch(f.Name, @"^(khronos|physics|los-mod|legacy).*\.(rar|zip|7z)$", RegexOptions.IgnoreCase)).OrderByDescending(f => f.LastWriteTime))
+        var archives = new List<string>();
+        if (File.Exists(place)) archives.Add(place);
+        else foreach (var file in Files(place, 3))
         {
-            if (!looked.Add(file.FullName + file.Length)) continue;
-            try { using (file.Open(FileMode.Open, FileAccess.Read, FileShare.Read)) { } } catch (IOException) { looked.Remove(file.FullName + file.Length); continue; } // Still being written
-            try { var mod = Identify(file.FullName); if (mod != null && !missing.ContainsKey(mod.Key)) { AddMod(mod, file.FullName); missing[mod.Key] = file.FullName; added++; } } catch (Exception) { }
+            var name = Path.GetFileName(file); string title = null;
+            if (Regex.IsMatch(name, @"\.(rar|zip|7z)$", RegexOptions.IgnoreCase)) archives.Add(file);
+            else if (name.Equals("mod.ini", StringComparison.OrdinalIgnoreCase)) title = Title(File.ReadAllText(file)); else if (name.Equals("Core.xex", StringComparison.OrdinalIgnoreCase)) title = "Core.xex";
+            if (title != null) foreach (var mod in Needed) if (mod.Is(title)) found(mod, Path.GetDirectoryName(file));
         }
-        return added;
+        foreach (var file in archives.OrderBy(File.GetLastWriteTimeUtc))
+            try { var mod = Identify(file); if (mod != null) found(mod, file); } catch (Exception) { } // Not an archive that Windows can read
     }
 
     static string Tar { get { return Path.Combine(Environment.SystemDirectory, "tar.exe"); } }
@@ -180,11 +141,6 @@ partial class Setup
         }
     }
 
-    // Stops what this launcher started, with everything below it.
     volatile bool stopped;
-    public void Stop()
-    {
-        stopped = true;
-        lock (Running) foreach (var process in Running) try { using (var kill = Process.Start(new ProcessStartInfo("taskkill.exe", "/T /F /PID " + process.Id) { UseShellExecute = false, CreateNoWindow = true })) kill.WaitForExit(5000); } catch (Exception) { }
-    }
+
 }

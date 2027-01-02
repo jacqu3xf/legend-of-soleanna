@@ -1,11 +1,14 @@
 #include "aspect_ratio_patches.h"
 #include <gpu/video.h>
+#include <patches/game_room_patches.h>
 #include <hid/hid.h>
 #include <patches/csd_modifier.h>
 #include <patches/csd_modifier_manager.h>
+#include <patches/hud_colours.h>
 #include <patches/hook_event.h>
 #include <patches/MainMenuTask_patches.h>
 #include <patches/movie_patches.h>
+#include <ui/episode_groups.h>
 #include <ui/achievement_menu.h>
 #include <ui/black_bar.h>
 #include <ui/game_window.h>
@@ -213,6 +216,9 @@ static class GaugeLift
 
     SceneKind m_scene{};
     float m_lift{};
+    float m_talkTop{ 720.0f };
+    bool m_isTalkWindow{};
+    Clock::time_point m_lastTalk{};
     float m_boxTop{};
     float m_newBoxTop{ 720.0f };
     Clock::time_point m_lastBox{};
@@ -246,6 +252,7 @@ public:
         const auto hash = CsdModifierManager::FindNodeHash(in_scene);
 
         m_scene = SceneKind::Other;
+        m_isTalkWindow = hash == s_boxes[0];
 
         if (std::find(s_boxes.begin(), s_boxes.end(), hash) != s_boxes.end())
         {
@@ -274,7 +281,22 @@ public:
         {
             m_newBoxTop = std::min(m_newBoxTop, in_pVertex->Y.get());
             m_lastBox = Clock::now();
+
+            if (m_isTalkWindow)
+            {
+                m_talkTop = in_pVertex->Y < m_talkTop || m_lastBox - m_lastTalk > std::chrono::milliseconds(100) ? in_pVertex->Y.get() : m_talkTop;
+                m_lastTalk = m_lastBox;
+            }
         }
+
+        if (m_scene == SceneKind::Box && m_isTalkWindow && Config::SubtitleStyle == ESubtitleStyle::Plain)
+            in_pVertex->Color.A(0);
+    }
+
+    // Whether a text belongs to the window in which the characters talk.
+    bool IsInTalkWindow(float in_x, float in_y) const
+    {
+        return Clock::now() - m_lastTalk < std::chrono::milliseconds(100) && in_y > m_talkTop && in_y < m_talkTop + 70.0f && in_x > 160.0f && in_x < 400.0f;
     }
 
 private:
@@ -305,6 +327,7 @@ PPC_FUNC(sub_828C8F60)
     const auto pScene = reinterpret_cast<Chao::CSD::Scene*>(base + ctx.r3.u32);
 
     g_pSceneModifier = CsdModifierManager::FindNodeModifier(ctx.r3.u32);
+    HudColours::BeginScene(ctx.r3.u32);
 
     if (g_pSceneModifier)
     {
@@ -340,6 +363,7 @@ PPC_FUNC(sub_828C8F60)
     __imp__sub_828C8F60(ctx, base);
 
     g_gaugeLift.EndScene();
+    HudColours::EndScene();
 }
 
 void RenderCsdCastNodeMidAsmHook(PPCRegister& r10, PPCRegister& r27)
@@ -664,11 +688,33 @@ static void Draw(PPCContext& ctx, uint8_t* base, PPCFunc* original, uint32_t str
         return reinterpret_cast<Chao::CSD::Vertex*>(stack + (in_index * stride));
     };
 
+    // All four corners are in the fifth place of the second row.
+    auto isQuestionMark = EpisodeGroups::s_face >= 0 && (flags & CSD_LIFE_COUNTER) != 0 && ctx.r5.u32 == 4 && stride == sizeof(Chao::CSD::Vertex);
+
+    for (size_t i = 0; isQuestionMark && i < ctx.r5.u32; i++)
+    {
+        const float u = getVertex(i)->U, v = getVertex(i)->V;
+
+        isQuestionMark = u > 0.77f && u < 0.985f && v > 0.185f && v < 0.4f;
+    }
+
     for (size_t i = 0; i < ctx.r5.u32; i++)
     {
         const auto vertex = getVertex(i);
 
         g_gaugeLift.Apply(vertex);
+        HudColours::Apply(vertex);
+
+        // The question mark in the episode select turns into the face of the character.
+        if (isQuestionMark)
+        {
+            vertex->U = vertex->U + (EpisodeGroups::s_face % 5 - 4) * 50.0f / 256.0f;
+            vertex->V = vertex->V + (EpisodeGroups::s_face / 5 - 1) * 50.0f / 256.0f;
+        }
+
+        // The third entry in the extras.
+        if ((flags & CSD_MENU_CURSOR) != 0)
+            vertex->Y = vertex->Y + MainMenuTaskPatches::s_cursorOffsetY;
 
         const auto x = transform.Offset.X + (vertex->X - transform.Origin.X) * transform.Scale.X;
         const auto y = transform.Offset.Y + (vertex->Y - transform.Origin.Y) * transform.Scale.Y;
@@ -1708,6 +1754,7 @@ PPC_FUNC(sub_8262D868)
     const auto y = pTextEntity->m_Y;
     const auto scaleX = pTextEntity->m_ScaleX;
     const auto scaleY = pTextEntity->m_ScaleY;
+    const auto isPlain = Config::SubtitleStyle == ESubtitleStyle::Plain && g_gaugeLift.IsInTalkWindow(x, y);
 
     auto offsetX = 0.0f;
     auto offsetY = 0.0f;
@@ -1774,6 +1821,16 @@ PPC_FUNC(sub_8262D868)
     pTextEntity->m_ScaleY = scale;
 
     __imp__sub_8262D868(ctx, base);
+
+    // The game draws these letters later.
+    if (isPlain && GameRoomPatches::SetSubtitle(pTextEntity))
+    {
+        for (size_t i = 0; i < pTextEntity->m_TextVertexCount; i++)
+            pTextEntity->m_pTextVertices[i].Color.A(0);
+
+        for (size_t i = 0; i < pTextEntity->m_VariableVertexCount; i++)
+            pTextEntity->m_pVariableVertices[i].Color.A(0);
+    }
 
     pTextEntity->m_X = x;
     pTextEntity->m_Y = y;
@@ -1852,6 +1909,9 @@ PPC_FUNC(sub_824E11D0)
         BlackBar::Show(true);
         BlackBar::SetBorderMargin(Scale(BlackBar::ms_MenuBorderMargin, true));
     }
+
+    if (MainMenuTaskPatches::s_isHurrying)
+        ctx.f1.f64 *= 3.0;
 
     __imp__sub_824E11D0(ctx, base);
 }

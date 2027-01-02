@@ -1,3 +1,4 @@
+#include <sdl_listener.h>
 #include "options_menu.h"
 #include <apu/audio.h>
 #include <locale/locale.h>
@@ -12,6 +13,7 @@
 #include <ui/imgui_utils.h>
 #include <ui/message_window.h>
 #include <user/config.h>
+#include <res/credits.h>
 #include <app.h>
 #include <decompressor.h>
 #include <exports.h>
@@ -58,6 +60,9 @@ static std::string& GetCategoryName(OptionsMenuCategory category)
         case OptionsMenuCategory::Audio: return Localise("Options_Category_Audio");
         case OptionsMenuCategory::Video: return Localise("Options_Category_Video");
         case OptionsMenuCategory::Debug: return Localise("Options_Category_Debug");
+        case OptionsMenuCategory::RoomMoves: return Localise("GameRoom_Category_Moves");
+        case OptionsMenuCategory::RoomStyle: return Localise("GameRoom_Category_Style");
+        case OptionsMenuCategory::RoomCredits: return Localise("GameRoom_Category_Credits");
     }
 
     return g_localeMissing;
@@ -72,9 +77,32 @@ static std::string& GetCategoryDescription(OptionsMenuCategory category)
         case OptionsMenuCategory::Audio: return Localise("Options_Desc_Category_Audio");
         case OptionsMenuCategory::Video: return Localise("Options_Desc_Category_Video");
         case OptionsMenuCategory::Debug: return Localise("Options_Desc_Category_Debug");
+        case OptionsMenuCategory::RoomMoves: return Localise("GameRoom_Desc_Category_Moves");
+        case OptionsMenuCategory::RoomStyle: return Localise("GameRoom_Desc_Category_Style");
+        case OptionsMenuCategory::RoomCredits: return Localise("GameRoom_Desc_Category_Credits");
     }
 
     return g_localeMissing;
+}
+
+static std::span<const OptionsMenuCategory> GetCategories()
+{
+    using enum OptionsMenuCategory;
+
+    static constexpr OptionsMenuCategory s_options[] = { System, Input, Audio, Video, Debug };
+    static constexpr OptionsMenuCategory s_gameRoom[] = { RoomMoves, RoomStyle, RoomCredits };
+
+    if (OptionsMenu::s_isGameRoom)
+        return s_gameRoom;
+
+    // Don't show debug category if locked.
+    return std::span(s_options).first(OptionsMenu::s_isDebugUnlocked ? 5 : 4);
+}
+
+static OptionsMenuCategory GetCurrentCategory()
+{
+    const auto categories = GetCategories();
+    return categories[std::clamp(g_categoryIndex, 0, int(categories.size()) - 1)];
 }
 
 static void ResetCategorySelection()
@@ -178,15 +206,13 @@ static void DrawCategories(ImVec2 min, ImVec2 max)
     if (g_categoryIndex == -1)
     {
         g_categoryIndex = 0;
-        OptionsMenu::s_commonMenu.SetDescription(GetCategoryDescription((OptionsMenuCategory)g_categoryIndex));
+        OptionsMenu::s_commonMenu.SetDescription(GetCategoryDescription(GetCurrentCategory()));
     }
 
-    for (size_t i = 0; i < (size_t)OptionsMenuCategory::Count; i++)
-    {
-        // Don't show debug category if locked.
-        if (!OptionsMenu::s_isDebugUnlocked && (OptionsMenuCategory)i == OptionsMenuCategory::Debug)
-            continue;
+    const auto categories = GetCategories();
 
+    for (size_t i = 0; i < categories.size(); i++)
+    {
         auto isCurrent = i == g_categoryIndex;
         auto categoryOffsetY = Scale(48, true) * i;
 
@@ -208,7 +234,7 @@ static void DrawCategories(ImVec2 min, ImVec2 max)
             DrawArrowCursor({ categoryMin.x + cursorOffsetX, categoryMin.y + cursorOffsetY }, g_cursorArrowsTime, true, false, OptionsMenu::s_state != OptionsMenuState::Idle);
         }
 
-        auto text = GetCategoryName((OptionsMenuCategory)i);
+        auto text = GetCategoryName(categories[i]);
         auto textSize = g_pFntRodin->CalcTextSizeA(g_fntRodinSize, FLT_MAX, 0.0f, text.c_str());
 
         SetShaderModifier(IMGUI_SHADER_MODIFIER_LOW_QUALITY_TEXT);
@@ -802,6 +828,109 @@ static void DrawOption
     SetShaderModifier(IMGUI_SHADER_MODIFIER_NONE);
 }
 
+// The credits also move with the right stick and the mouse wheel.
+class CreditsInputListener : public SDLEventListener
+{
+public:
+    float Stick{};
+    float Wheel{};
+
+    bool OnSDLEvent(SDL_Event* event) override
+    {
+        if (event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && event->gaxis.axis == SDL_GAMEPAD_AXIS_RIGHTY)
+            Stick = event->gaxis.value / 32767.0f;
+        else if (event->type == SDL_EVENT_MOUSE_WHEEL)
+            Wheel -= event->wheel.y;
+
+        return false;
+    }
+}
+g_creditsInput;
+
+// Everyone who made this possible, rolling from the bottom to the top.
+static void DrawCredits(ImVec2 min, ImVec2 max)
+{
+    struct Line
+    {
+        std::string Text;
+        bool IsTitle;
+    };
+
+    static const auto s_lines = []()
+    {
+        std::vector<Line> lines
+        {
+            { "Legend of Soleanna Recompiled", true }, { "SlickTVO", false }, { "", false },
+            { "Legacy of Solaris", true }, { "JotaroPowered", false }, { "Lost Legacy Team", false }, { "", false },
+            { "Khronos", true }, { "Complete Physics Overhaul", true }, { "Physics Companion", true }, { "GordinRamsay", false }, { "", false },
+            { "Marathon Recompiled", true }
+        };
+
+        for (const auto pName : g_credits)
+            lines.push_back({ pName, false });
+
+        lines.insert(lines.end(), { { "", false }, { "Sonic the Hedgehog (2006)", true }, { "SEGA, Sonic Team", false } });
+        return lines;
+    }();
+
+    auto drawList = ImGui::GetBackgroundDrawList();
+
+    const auto lineHeight = Scale(38, true);
+    const auto height = max.y - min.y;
+    const auto total = lineHeight * s_lines.size() + height;
+    const auto alpha = ComputeLinearMotion(g_categoryTime, 0, 5, OptionsMenu::s_state != OptionsMenuState::Idle);
+
+    static double s_openTime{};
+    static double s_scrollTime{};
+    static float s_offset{};
+
+    // Starts with the first lines already there.
+    if (s_openTime != g_categoryTime)
+    {
+        s_openTime = g_categoryTime;
+        s_scrollTime = g_categoryTime;
+        s_offset = 0.0f;
+        g_creditsInput.Wheel = 0.0f;
+    }
+
+    const auto stick = std::abs(g_creditsInput.Stick) > 0.2f ? g_creditsInput.Stick : 0.0f;
+    const auto step = stick * 700.0f * ImGui::GetIO().DeltaTime + g_creditsInput.Wheel * 76.0f;
+
+    g_creditsInput.Wheel = 0.0f;
+
+    if (step != 0.0f)
+        s_scrollTime = ImGui::GetTime();
+
+    // They go on by themselves a moment after the last move.
+    if (ImGui::GetTime() - s_scrollTime > 1.5)
+        s_offset += 40.0f * ImGui::GetIO().DeltaTime;
+
+    const auto totalUnits = 38.0f * s_lines.size() + height / Scale(1, true);
+
+    s_offset = std::fmod(s_offset + step + totalUnits, totalUnits);
+
+    auto y = min.y + Scale(10, true) - Scale(s_offset, true);
+
+    // The next round comes in from below.
+    for (int round = 0; round < 2; round++, y += total)
+    {
+        for (size_t i = 0; i < s_lines.size(); i++)
+        {
+            const auto lineY = y + lineHeight * i;
+
+            if (s_lines[i].Text.empty() || lineY + lineHeight < min.y || lineY > max.y)
+                continue;
+
+            // Fade at both ends.
+            const auto edge = std::min(lineY - min.y + lineHeight, max.y - lineY) / (lineHeight * 1.5f);
+            const auto lineAlpha = 255.0 * alpha * std::clamp(edge, 0.0f, 1.0f);
+            const auto colour = s_lines[i].IsTitle ? IM_COL32(110, 210, 255, lineAlpha) : IM_COL32(255, 255, 255, lineAlpha);
+
+            drawList->AddText(g_pFntRodin, g_fntRodinSize, { min.x + Scale(s_lines[i].IsTitle ? 10 : 34, true), lineY }, colour, s_lines[i].Text.c_str());
+        }
+    }
+}
+
 static void DrawOptions(ImVec2 min, ImVec2 max)
 {
     auto drawList = ImGui::GetBackgroundDrawList();
@@ -814,7 +943,7 @@ static void DrawOptions(ImVec2 min, ImVec2 max)
 
 #define ENUM_VALUE(type) (type)0, (type)0, (type)0
 
-    switch ((OptionsMenuCategory)g_categoryIndex)
+    switch (GetCurrentCategory())
     {
         case OptionsMenuCategory::System:
             DrawOption(rowCount++, &Config::Language, !OptionsMenu::s_isPause, cmnReason);
@@ -888,6 +1017,39 @@ static void DrawOptions(ImVec2 min, ImVec2 max)
 
             break;
         }
+
+        case OptionsMenuCategory::RoomMoves:
+            DrawOption(rowCount++, &Config::HomingFlips, true);
+            DrawOption(rowCount++, &Config::ChainJumpFlips, true);
+            DrawOption(rowCount++, &Config::ChaosSpearFlips, true);
+            DrawOption(rowCount++, &Config::ChaosBoostJump, true);
+            DrawOption(rowCount++, &Config::MovingBounceAttack, true);
+            DrawOption(rowCount++, &Config::MovingSpinKick, true);
+            DrawOption(rowCount++, &Config::SlidingAttackSpeed, true);
+            DrawOption(rowCount++, &Config::UnlimitedSlidingAttack, true);
+            DrawOption(rowCount++, &Config::DropDash, true);
+            DrawOption(rowCount++, &Config::TailsSwipe, true);
+            DrawOption(rowCount++, &Config::SilverSoftFlight, true);
+            DrawOption(rowCount++, &Config::JumpDashType, true, nullptr, ENUM_VALUE(EJumpDashType), false);
+            DrawOption(rowCount++, &Config::HomingReticle, true);
+            DrawOption(rowCount++, &Config::E3HomingSpam, true);
+            DrawOption(rowCount++, &Config::E3ChainJumpSpeed, true);
+            break;
+
+        case OptionsMenuCategory::RoomStyle:
+            DrawOption(rowCount++, &Config::AmigoCutscenes, true);
+            DrawOption(rowCount++, &Config::E3CameraMode, true);
+            DrawOption(rowCount++, &Config::SubtitleStyle, true, nullptr, ENUM_VALUE(ESubtitleStyle), false);
+            DrawOption(rowCount++, &Config::SkipLogos, true);
+            DrawOption(rowCount++, &Config::ToggleUIOnF8, true);
+            DrawOption(rowCount++, &Config::DisableLives, true);
+            DrawOption(rowCount++, &Config::UnlockEpisodes, true);
+            DrawOption(rowCount++, &Config::DebugMenu, true);
+            break;
+
+        case OptionsMenuCategory::RoomCredits:
+            DrawCredits(min, max);
+            break;
     }
 
 #undef ENUM_VALUE
@@ -1062,6 +1224,12 @@ void OptionsMenu::Draw()
                     break;
                 }
 
+                if (!s_isProcessedMessages && s_pMainMenuTask && s_isGameRoom)
+                {
+                    MainMenuTaskPatches::ReturnFromGameRoom(s_pMainMenuTask);
+                    s_isProcessedMessages = true;
+                }
+
                 if (!s_isProcessedMessages && s_pMainMenuTask)
                 {
                     guest_stack_var<Sonicteam::Message::HUDMainMenu::MsgSetCursor> msgSetCursor
@@ -1120,7 +1288,7 @@ void OptionsMenu::Draw()
                 }
                 else
                 {
-                    s_commonMenu.SetDescription(GetCategoryDescription((OptionsMenuCategory)g_categoryIndex));
+                    s_commonMenu.SetDescription(GetCategoryDescription(GetCurrentCategory()));
                     s_state = OptionsMenuState::Opening;
                 }
 
@@ -1136,11 +1304,7 @@ void OptionsMenu::Draw()
     {
         case OptionsMenuFlowState::CategoryCursor:
         {
-            auto categoryCount = (int)OptionsMenuCategory::Count;
-
-            // Remove debug category from cursor select.
-            if (!s_isDebugUnlocked)
-                categoryCount -= 1;
+            auto categoryCount = (int)GetCategories().size();
 
             MoveCursor(g_categoryIndex, g_flowStateTime, 0, categoryCount, []()
             {
@@ -1148,10 +1312,11 @@ void OptionsMenu::Draw()
 
                 g_categoryTime = ImGui::GetTime();
                 g_cursorArrowsTime = g_categoryTime;
-                s_commonMenu.SetDescription(GetCategoryDescription((OptionsMenuCategory)g_categoryIndex));
+                s_commonMenu.SetDescription(GetCategoryDescription(GetCurrentCategory()));
             });
 
-            if (CheckAndDiscard(g_isAccepted))
+            // There is nothing to choose in the credits.
+            if (CheckAndDiscard(g_isAccepted) && GetCurrentCategory() != OptionsMenuCategory::RoomCredits)
             {
                 Game_PlaySound("main_deside");
 
@@ -1197,7 +1362,7 @@ void OptionsMenu::Draw()
 
                 g_cursorArrowsTime = ImGui::GetTime();
 
-                s_commonMenu.SetDescription(GetCategoryDescription((OptionsMenuCategory)g_categoryIndex));
+                s_commonMenu.SetDescription(GetCategoryDescription(GetCurrentCategory()));
             }
 
             break;
@@ -1227,9 +1392,10 @@ void OptionsMenu::Init()
     g_upTexMainMenu9 = LOAD_ZSTD_TEXTURE(g_main_menu9);
 }
 
-void OptionsMenu::Open(bool isPause)
+void OptionsMenu::Open(bool isPause, bool isGameRoom)
 {
-    s_commonMenu = CommonMenu(Localise("Options_Header_Name"), "", isPause);
+    s_isGameRoom = isGameRoom;
+    s_commonMenu = CommonMenu(isGameRoom ? " " : Localise("Options_Header_Name"), "", isPause);
     s_commonMenu.ReduceDraw = !isPause;
 
     g_stateTime = ImGui::GetTime();
