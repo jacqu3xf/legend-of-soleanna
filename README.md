@@ -20,7 +20,7 @@
 
 - **Legacy of Solaris as a native PC game**, with Khronos, Complete Physics Overhaul and Physics Companion. No emulator.
 - **Character switching.** When a partner is with you, press **LB** (L1) to play as them, right away and without a cutscene. Press it again for the next one. In the air, the switch happens when you land. The new character says one of their own lines from the game.
-- **Coloured UI.** The display, the action gauge and the loading screens take the colours of the character you play.
+- **Coloured UI.** The display and the action gauge take the colours of the character you play.
 - **PC options from Marathon Recompiled**: higher resolutions and frame rates, ultrawide, anti-aliasing, better shadows, and controller, keyboard and mouse support.
 - **Debug menu** (F5, or both sticks at once): a small menu at the side that works while you play. Cheats, no clip, model swap with guests and super forms, enemies and partners to spawn, a free camera and animations.
 - **Four saves.** Pick where a new game is saved, and which save you go on with.
